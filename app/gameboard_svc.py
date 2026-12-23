@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from app.objects.c_adversary import DEFAULT_OBJECTIVE_ID
 from app.objects.c_agent import Agent
 from app.objects.c_operation import Operation
 from app.objects.secondclass.c_fact import Fact
@@ -97,7 +98,9 @@ class GameboardService(BaseService):
         planner = (await self.get_service('data_svc').locate('planners', match=dict(name='atomic')))[0]
         adversary_id = self.get_config(prop='adversary', name='gameboard')
         adversary = (await self.data_svc.locate('adversaries', match=dict(adversary_id=adversary_id)))[0]
-        obj = (await self.data_svc.locate('objectives', match=dict(name='default')))[0]
+        # a user can give the default objective another name, its id stays
+        obj = (await self.data_svc.locate('objectives', match=dict(id=DEFAULT_OBJECTIVE_ID)) or
+               await self.data_svc.locate('objectives', match=dict(name='default')))[0]
         agent = Agent(0, 0, 0, paw='gameboard_detection')
         access = self.Access.BLUE
         detection_operation = Operation(name=red_op_name+'_'+str(red_op_id)+self.blue_op_name_modifier, agents=[agent],
