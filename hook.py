@@ -5,6 +5,8 @@ from plugins.gameboard.app.gameboard_svc import GameboardService
 name = 'GameBoard'
 description = 'Monitor a red-and-blue team operation'
 address = '/plugin/gameboard/gui'
+# What Caldera can do with this plugin while the server runs
+live = ('on', 'off', 'reload')
 
 
 async def enable(services):
