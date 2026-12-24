@@ -5,8 +5,6 @@ Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 import json
 import os
 import re
-import shutil
-import subprocess
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -23,8 +21,8 @@ from app.utility.base_service import BaseService
 from app.utility.base_world import BaseWorld
 from plugins.gameboard import hook
 
-PLUGIN_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-PAGE = os.path.join(PLUGIN_DIR, 'gui', 'views', 'gameboard.vue')
+from .pages import PLUGIN_DIR, needs_node, on_page, read_page
+
 ASKS_AGAIN = {'getGameboardData': 'asks every three seconds, so the next answer shows the state'}
 
 BODY = dict(red='1', blue='1', link_id='1', is_child_pid=False, updated_pin='1', host='one', name='mine', query='user:*',
@@ -78,40 +76,10 @@ async def test_an_analytic_needs_a_name_and_a_query(routes, missing):
     assert await _status(route, dict(BODY, **{missing: ''})) == 400
 
 
-# Stands in for the browser. Makes the page with some of its data and a server, and prints what the given steps return.
-RUN = r"""
-const script = require('fs').readFileSync(process.argv[1], 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1]
-  .replace(/import\s*{([^}]*)}\s*from[^;]*;/g, (_, names) => `const {${names.replace(/ as /g, ': ')}} = imported;`)
-  .replace('export default', 'return');
-const shown = [], known = { toast: ({ message }) => shown.push(message.text ?? message), b64DecodeUnicode: (text) => Buffer.from(text, 'base64').toString() };
-globalThis.document = { createTextNode: (text) => ({ text }) };
-globalThis.setInterval = () => {};
-console.error = () => {};
-const component = new Function('imported', script)(new Proxy(known, { get: (all, name) => all[name] ?? (() => '') }));
-const make = (server, state) => {
-  const page = { ...component.data(), ...state, $refs: {}, $api: { get: server, post: server, put: server, patch: server, delete: server } };
-  for (const [name, method] of Object.entries(component.methods)) page[name] = method.bind(page);
-  return page;
-};
-const wait = () => new Promise((done) => setTimeout(done));
-new (async () => {}).constructor('make', 'shown', 'wait', 'methods', process.argv[2])(make, shown, wait, Object.keys(component.methods))
-  .then((result) => console.log(JSON.stringify(result)));
-"""
-
-
-def _on_page(steps):
-    done = subprocess.run(['node', '-e', RUN, PAGE, steps], capture_output=True, text=True, timeout=60)
-    assert done.stderr == ''
-    return json.loads(done.stdout)
-
-
-needs_node = pytest.mark.skipif(not shutil.which('node'), reason='needs node')
-
-
 @needs_node
 def test_page_says_that_a_request_failed():
     """Finds the methods that ask the server itself. Each is called for what is open on the page."""
-    messages = _on_page("""
+    messages = on_page("""
       const messages = {}, operation = { id: 'x' }, open = { redOperation: operation, blueOperation: operation, modal: { content: { id: operation } } };
       for (const name of methods) {
         let asked = false;
@@ -129,7 +97,7 @@ def test_page_says_that_a_request_failed():
 
 @needs_node
 def test_page_gives_the_reason_of_the_server():
-    assert _on_page("""
+    assert on_page("""
       const refusal = Object.assign(new Error(), { response: { data: { error: 'It needs a name and a query.' } } });
       await make(async () => { throw refusal; }).createAnalytic({});
       return shown;
@@ -140,7 +108,7 @@ def test_page_gives_the_reason_of_the_server():
 @pytest.mark.parametrize('second, output', [('refused', ''), ('late', 'second')])
 def test_window_shows_only_the_output_of_its_own_command(second, output):
     """Also when that output cannot be read, and when the output of the command before comes last."""
-    assert _on_page("""
+    assert on_page("""
       const answers = {}, page = make((path, { link_id }) => new Promise((give, refuse) => { answers[link_id] = { give, refuse }; }));
       page.openModal('Facts', { id: 'first' });
       if ('%s' === 'refused') { answers.first.give({ data: { output: btoa('first') } }); await wait(); }
@@ -154,7 +122,7 @@ def test_window_shows_only_the_output_of_its_own_command(second, output):
 
 @needs_node
 def test_window_says_nothing_about_the_command_before():
-    assert _on_page("""
+    assert on_page("""
       const refusals = {}, page = make((path, { link_id }) => new Promise((give, refuse) => { refusals[link_id] = refuse; }));
       for (const id of ['first', 'second']) page.openModal('Facts', { id });
       refusals.first(new Error()); await wait();
@@ -166,10 +134,9 @@ def test_window_says_nothing_about_the_command_before():
 
 @needs_node
 def test_searches_hold_every_fact_that_the_page_knows():
-    with open(PAGE, encoding='utf-8') as f:
-        traits = sorted(set(re.findall(r"fact\.trait === '([\w.]+)'", f.read())))
+    traits = sorted(set(re.findall(r"fact\.trait === '([\w.]+)'", read_page())))
 
-    searches = _on_page("""
+    searches = on_page("""
       const facts = %s.map((trait) => ({ trait, value: `value of ${trait}` }));
       return make().generateQueries({ pin: 1, finish: '2026-01-01T08:00:00Z', facts }, 'blue');
     """ % json.dumps(traits))
@@ -187,7 +154,7 @@ def test_searches_hold_a_value_as_sysmon_writes_it(side):
                 executor=Executor(name='psh', platform='windows'))
     link.pid, link.pin, link.finish = 1, 1, '2026-01-01T08:00:00Z'
     link.facts = [Fact(trait='host.process.guid', value=guid), Fact(trait='host.process.recordid', value='7')]
-    searches = _on_page('return Object.values(make().generateQueries(%s, "%s")).flat();' % (json.dumps(link.display), side))
+    searches = on_page('return Object.values(make().generateQueries(%s, "%s")).flat();' % (json.dumps(link.display), side))
 
     quoted = [text for search in searches for text in re.findall('"([^"]*)"', search)]
     assert ('{%s}' % guid if side == 'blue' else '*%s*' % command) in quoted

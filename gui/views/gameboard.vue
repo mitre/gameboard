@@ -125,7 +125,7 @@ export default {
             this.techniques = this.allTactics[this.selectedTactic];
         } else {
             toast({
-              message: "No techniques available for this tactic.",
+              message: document.createTextNode("No techniques available for this tactic."),
               position: "bottom-right",
               type: "is-warning",
               dismissible: true,
@@ -140,7 +140,7 @@ export default {
             if (data.verified != false) {
                 this.huntResults = `The information you entered matched correctly! Result:${data.message}`;
                 toast({
-                  message: this.huntResults,
+                  message: document.createTextNode(this.huntResults),
                   position: "bottom-right",
                   type: "is-success",
                   dismissible: true,
@@ -150,7 +150,7 @@ export default {
             } else {
                 this.huntResults = 'The information you entered did not match correctly.';
                 toast({
-                  message: this.huntResults,
+                  message: document.createTextNode(this.huntResults),
                   position: "bottom-right",
                   type: "is-danger",
                   dismissible: true,
@@ -225,7 +225,7 @@ export default {
         const handleAnalyticCallback = (data) => {
             this.modal.isOpen = false;
             toast({
-              message: "Custom analytic created; Operation started.",
+              message: document.createTextNode("Custom analytic created; Operation started."),
               position: "bottom-right",
               type: "is-success",
               dismissible: true,

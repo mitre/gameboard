@@ -535,7 +535,7 @@
                 if (this.selectedTactic && this.selectedTactic in this.allTactics) {
                     this.techniques = this.allTactics[this.selectedTactic];
                 } else {
-                    toast('No techniques available for this tactic.', false);
+                    this.showMessage('No techniques available for this tactic.', false);
                 }
             },
             handleSubmitDetection() {
@@ -543,10 +543,10 @@
                     this.modal.isOpen = false;
                     if (data.verified != false) {
                         this.huntResults = `The information you entered matched correctly! Result:${data.message}`;
-                        toast(this.huntResults, true);
+                        this.showMessage(this.huntResults, true);
                     } else {
                         this.huntResults = 'The information you entered did not match correctly.';
-                        toast(this.huntResults, false);
+                        this.showMessage(this.huntResults, false);
                     }
                 };
                 restRequest('POST', {
@@ -557,6 +557,15 @@
                     redOpId: this.redOperation.id,
                     blueOpId: this.blueOperation.id,
                 }, submitDetectionCallback, '/plugin/gameboard/detection');
+            },
+            showMessage(message, success) {
+                bulmaToast.toast({
+                    message: document.createTextNode(message),
+                    type: `toast ${success ? 'is-success' : 'is-danger'}`,
+                    position: 'bottom-right',
+                    duration: 3000,
+                    pauseOnHover: true
+                });
             },
             resetTables() {
                 this.exchanges = {
@@ -610,7 +619,7 @@
             createAnalytic(analytic) {
                 const handleAnalyticCallback = (data) => {
                     this.modal.isOpen = false;
-                    toast('Custom analytic created; Operation started.', true);
+                    this.showMessage('Custom analytic created; Operation started.', true);
                 };
                 restRequest('POST', analytic, handleAnalyticCallback, '/plugin/gameboard/analytic');
             },
