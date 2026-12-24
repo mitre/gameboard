@@ -84,7 +84,7 @@ export default {
             this.redOps = res.data.red_ops;
             this.blueOps = res.data.blue_ops;
         } catch (error) {
-          console.error(error);
+          this.showError(error, 'The operations could not be loaded');
         }
         if (this.allTactics) this.tactics = Object.keys(this.allTactics);
         setInterval(() => this.getGameboardData(), 3000);
@@ -170,7 +170,7 @@ export default {
             });
             submitDetectionCallback(res.data);
         } catch (error) {
-            console.error(error);
+            this.showError(error, 'The detection was not added');
         }
     },
     resetTables() {
@@ -193,19 +193,16 @@ export default {
                 index: 'result',
                 link_id: linkID
             });
-            this.linkOutput = loadResults(res.data);
+            if (this.modal.content?.id === linkID) this.linkOutput = loadResults(res.data);
         } catch (error) {
-            console.error(error);
+            this.showError(error, 'The output of this command could not be read');
         }
     },
     openModal(title, data = {}) {
         this.modal.title = title;
         if (data) this.modal.content = data;
-        if (title.includes('Fact') && data.id) {
-            this.getOutput(data.id);
-        } else {
-            this.linkOutput = '';
-        }
+        this.linkOutput = '';
+        if (title.includes('Fact') && data.id) this.getOutput(data.id);
         this.modal.isOpen = true;
     },
     updateStats(exchanges) {
@@ -240,8 +237,19 @@ export default {
             const res = await this.$api.post("/plugin/gameboard/analytic", analytic);
             handleAnalyticCallback(res.data);
         } catch (error) {
-            console.error(error);
+            this.showError(error, 'The analytic was not created');
         }
+    },
+    showError(error, message) {
+        console.error(error);
+        toast({
+          message: document.createTextNode(`${message}. ${error.response?.data?.error || ''}`),
+          position: "bottom-right",
+          type: "is-danger",
+          dismissible: true,
+          pauseOnHover: true,
+          duration: 3000,
+        });
     },
     generateQueries(link, opType) {
         if (!link || !opType) return {};
@@ -251,7 +259,7 @@ export default {
             this.generateSpecific('ProcessId', link.pin, link.finish, splunkQueries, elkQueries);
             link.facts.forEach((fact) => {
                 if (fact.trait === 'host.process.guid') {
-                    this.generateSpecific('ProcessGuid', `"{ ${fact.value} }"`, link.finish);
+                    this.generateSpecific('ProcessGuid', `"{ ${fact.value} }"`, link.finish, splunkQueries, elkQueries);
                 }
                 if (fact.trait === 'host.process.recordid') {
                     this.generateSpecific('RecordNumber', fact.value, link.finish, splunkQueries, elkQueries);

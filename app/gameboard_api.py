@@ -1,3 +1,4 @@
+import logging
 import uuid
 from base64 import b64encode
 from copy import deepcopy
@@ -115,12 +116,13 @@ class GameboardApi(BaseService):
 
     async def analytic(self, request):
         data = dict(await request.json())
+        if not data.get('name') or not data.get('query'):
+            return web.json_response(dict(error='It needs a name and a query.'), status=400)
         try:
-            await self._start_custom_analytic_operation(data.get('name'), data.get('query'))
-        except Exception as e:
-            print(e)
-            import traceback
-            traceback.print_exc()
+            await self._start_custom_analytic_operation(data['name'], data['query'])
+        except Exception:
+            logging.getLogger('gameboard_api').exception('The analytic was not created')
+            return web.json_response(dict(error='The log of the server says why.'), status=500)
         return web.json_response('success')
 
     def _get_exchanges(self, red_ops, blue_ops):
