@@ -1,6 +1,7 @@
 import logging
 import uuid
 from base64 import b64encode
+from collections import defaultdict
 from copy import deepcopy
 
 from aiohttp import web
@@ -64,7 +65,7 @@ class GameboardApi(BaseService):
         red_op = await self.data_svc.locate('operations', dict(id=data.get(self.RED_TEAM)))
         blue_op = await self.data_svc.locate('operations', dict(id=data.get(self.BLUE_TEAM)))
         access = await self.auth_svc.get_permissions(request)
-        exchanges = self._get_exchanges(red_op, blue_op)
+        exchanges = await self._get_exchanges(red_op, blue_op)
         self._add_points_to_exchanges(red_op, blue_op, exchanges)
         response = dict(access=self.BLUE_TEAM if self.Access.BLUE in access else self.RED_TEAM,
                         red_op_state=red_op[0].state if red_op else None,
@@ -125,22 +126,22 @@ class GameboardApi(BaseService):
             return web.json_response(dict(error='The log of the server says why.'), status=500)
         return web.json_response('success')
 
-    def _get_exchanges(self, red_ops, blue_ops):
+    async def _get_exchanges(self, red_ops, blue_ops):
         exchanges = dict()
-        self._set_pins(blue_ops)
+        await self._set_pins(blue_ops)
         exchanges = self._add_links_to_exchanges(exchanges, self._get_sorted_links(blue_ops), team=self.BLUE_TEAM)
         exchanges = self._add_links_to_exchanges(exchanges, self._get_sorted_links(red_ops), team=self.RED_TEAM)
         return exchanges
 
-    def _set_pins(self, blue_ops):
+    async def _set_pins(self, blue_ops):
         if blue_ops and self.AUTOCOLLECT_NAME not in blue_ops[0].name:
+            sources = defaultdict(list)
+            for relationship in await blue_ops[0].all_relationships():
+                if relationship.target:
+                    sources[relationship.target.unique].append(relationship.source)
             for lnk in blue_ops[0].chain:
-                fact = next((f for f in lnk.used), None)
-                if fact:
-                    if fact.trait == self.PID_FACT:
-                        lnk.pin = int(fact.value)
-                    else:
-                        lnk.pin = self._find_original_pid(blue_ops[0].all_relationships(), fact.trait, fact.value)
+                if lnk.used:
+                    lnk.pin = self._find_original_pid(sources, lnk.used[0])
 
     def _add_links_to_exchanges(self, exchanges, links, team):
         for link in links:
@@ -154,12 +155,16 @@ class GameboardApi(BaseService):
                     exchanges[key] = dict(red=[], blue=[link.display])
         return exchanges
 
-    def _find_original_pid(self, relationships, trait, value):
-        r_source = next((r.source for r in relationships if (r.target.trait == trait and r.target.value == value)), None)
-        if r_source:
-            if r_source.trait == self.PID_FACT:
-                return int(r_source.value)
-            return self._find_original_pid(relationships, r_source.trait, r_source.value)
+    def _find_original_pid(self, sources, fact):
+        """The id of the process that a fact belongs to, also by way of other facts, or 0. Looks at each fact once."""
+        seen, to_check = set(), [fact]
+        while to_check:
+            fact = to_check.pop()
+            if fact.trait == self.PID_FACT:
+                return int(fact.value)
+            if fact.unique not in seen:
+                seen.add(fact.unique)
+                to_check += reversed(sources.get(fact.unique, []))
         return 0
 
     @staticmethod
