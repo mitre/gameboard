@@ -195,7 +195,7 @@ export default {
             });
             if (this.modal.content?.id === linkID) this.linkOutput = loadResults(res.data);
         } catch (error) {
-            this.showError(error, 'The output of this command could not be read');
+            if (this.modal.content?.id === linkID) this.showError(error, 'The output of this command could not be read');
         }
     },
     openModal(title, data = {}) {
@@ -259,7 +259,7 @@ export default {
             this.generateSpecific('ProcessId', link.pin, link.finish, splunkQueries, elkQueries);
             link.facts.forEach((fact) => {
                 if (fact.trait === 'host.process.guid') {
-                    this.generateSpecific('ProcessGuid', `"{ ${fact.value} }"`, link.finish, splunkQueries, elkQueries);
+                    this.generateSpecific('ProcessGuid', `"{${fact.value}}"`, link.finish, splunkQueries, elkQueries);
                 }
                 if (fact.trait === 'host.process.recordid') {
                     this.generateSpecific('RecordNumber', fact.value, link.finish, splunkQueries, elkQueries);
@@ -267,7 +267,7 @@ export default {
             });
         } else {
             this.generateSpecific('ProcessId', link.pid, link.finish, splunkQueries, elkQueries);
-            this.generateSpecific('CommandLine', `"* ${b64DecodeUnicode(link.command).split(' ')[0]} *"`, link.finish, splunkQueries, elkQueries);
+            this.generateSpecific('CommandLine', `"*${b64DecodeUnicode(link.command).split(' ')[0]}*"`, link.finish, splunkQueries, elkQueries);
             if (link.executor.name === 'psh') {
                 this.generateSpecific('CommandLine', '"*powershell*"', link.finish, splunkQueries, elkQueries);
             }

@@ -106,14 +106,14 @@ needs_node = pytest.mark.skipif(not shutil.which('node'), reason='needs node')
 
 @needs_node
 def test_page_says_that_a_request_failed():
-    """Finds the methods that ask the server itself."""
+    """Finds the methods that ask the server itself. Each is called for what is open on the page."""
     messages = _on_page("""
-      const messages = {}, operation = { id: 'x' };
+      const messages = {}, operation = { id: 'x' }, open = { redOperation: operation, blueOperation: operation, modal: { content: { id: operation } } };
       for (const name of methods) {
         let asked = false;
         shown.length = 0;
-        const page = make(async () => { asked = true; throw new Error('refused'); }, { redOperation: operation, blueOperation: operation });
-        try { await page[name]({ id: 'x' }); } catch { /* a method that needs something else */ }
+        const page = make(async () => { asked = true; throw new Error('refused'); }, open);
+        try { await page[name](operation); } catch { /* a method that needs something else */ }
         if (asked) messages[name] = [...shown];
       }
       return messages;
@@ -149,6 +149,18 @@ def test_window_shows_only_the_output_of_its_own_command(second, output):
 
 
 @needs_node
+def test_window_says_nothing_about_the_command_before():
+    assert _on_page("""
+      const refusals = {}, page = make((path, { link_id }) => new Promise((give, refuse) => { refusals[link_id] = refuse; }));
+      for (const id of ['first', 'second']) page.openModal('Facts', { id });
+      refusals.first(new Error()); await wait();
+      const before = shown.length;
+      refusals.second(new Error()); await wait();
+      return [before, shown.length];
+    """) == [0, 1]
+
+
+@needs_node
 def test_searches_hold_every_fact_that_the_page_knows():
     with open(PAGE, encoding='utf-8') as f:
         traits = sorted(set(re.findall(r"fact\.trait === '([\w.]+)'", f.read())))
@@ -160,3 +172,20 @@ def test_searches_hold_every_fact_that_the_page_knows():
 
     assert len(traits) >= 2
     assert [(name, trait) for name, texts in searches.items() for trait in traits if f'value of {trait}' not in ''.join(texts)] == []
+
+
+@needs_node
+@pytest.mark.parametrize('side', ['red', 'blue'])
+def test_searches_hold_a_value_as_sysmon_writes_it(side):
+    """No space stands between a value and the quotes, braces or stars around it."""
+    guid, command = '8a4c71d5-0c6b-68f1-0000-0010f29d2f00', 'whoami'
+    searches = _on_page("""
+      const facts = [{ trait: 'host.process.guid', value: '%s' }, { trait: 'host.process.recordid', value: 7 }];
+      const link = { pid: 1, pin: 1, finish: '2026-01-01T08:00:00Z', facts, command: '%s /all', executor: { name: 'psh' } };
+      return Object.values(make().generateQueries(link, '%s')).flat();
+    """ % (guid, command, side))
+
+    quoted = [text for search in searches for text in re.findall('"([^"]*)"', search)]
+    assert ('{%s}' % guid if side == 'blue' else '*%s*' % command) in quoted
+    assert len(searches) >= 6
+    assert [text for text in quoted if re.search(r'^[{*]* | [}*]*$', text)] == []
