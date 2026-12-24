@@ -7,7 +7,6 @@ kept under another name first is not seen.
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
 import ast
-import asyncio
 import inspect
 import re
 from pathlib import Path
@@ -20,7 +19,8 @@ PLUGIN = Path(__file__).resolve().parents[1]
 CORE = Path(inspect.getfile(BaseService)).resolve().parents[1]
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 HANDS_ON = (ast.Starred, ast.List, ast.Tuple, ast.IfExp, ast.GeneratorExp, ast.ListComp)
-STARTS = ('create_task', 'run_in_background')  # these start what they get, also when they are not called on asyncio
+# These start what they get. Every other function of asyncio is itself waited for, so that an error in what it got is seen.
+STARTS = ('create_task', 'ensure_future', 'run_in_background')
 
 
 def _definitions(files):
@@ -50,15 +50,13 @@ def _is_asynchronous(call):
 
 
 def _is_waited_for(node, parents):
-    """Whether `await` stands before a call, or before what it is handed on to. The functions of asyncio wait for what they get."""
+    """Whether `await` stands before a call, or before the function of asyncio that it is handed on to."""
     parent = parents.get(node)
     if isinstance(parent, ast.Await):
         return True
     if isinstance(parent, ast.Call) and node is not parent.func:
         name = ast.unparse(parent.func)
-        if name.startswith('asyncio.') and inspect.iscoroutinefunction(getattr(asyncio, name.removeprefix('asyncio.'), None)):
-            return _is_waited_for(parent, parents)
-        return name.startswith('asyncio.') or name.split('.')[-1] in STARTS
+        return name.split('.')[-1] in STARTS or name.startswith('asyncio.') and _is_waited_for(parent, parents)
     return isinstance(parent, HANDS_ON) and _is_waited_for(parent, parents)
 
 
@@ -94,6 +92,10 @@ def test_every_asynchronous_function_is_waited_for():
     'await self.wait(operation.all_facts())',
     'actions[0](operation.all_facts())',
     'asyncio.wait_for(operation.all_facts(), 5)',
+    'asyncio.gather(operation.all_facts(), agent.nothing())',
+    'asyncio.gather(*[self.data_svc.store(agent) for agent in agents])',
+    'done = asyncio.gather(operation.all_facts())',
+    'asyncio.shield(operation.all_facts())',
 ])
 def test_a_call_without_await_is_found(line):
     assert [waits for _, waits in _calls(f'async def something(self):\n    {line}')] == [False]
@@ -113,6 +115,8 @@ def test_a_call_without_await_is_found(line):
     'task = asyncio.create_task(operation.all_facts())',
     'await asyncio.wait_for(operation.all_facts(), 5)',
     'loop.create_task(operation.all_facts())',
+    'task = asyncio.ensure_future(operation.all_facts())',
+    'await asyncio.wait([asyncio.create_task(operation.all_facts())])',
     'run_in_background(self.data_svc.store(agent))',
 ])
 def test_a_call_that_is_waited_for_is_accepted(line):

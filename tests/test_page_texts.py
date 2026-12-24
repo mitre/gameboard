@@ -16,7 +16,8 @@ WEB_FILES = sorted(os.path.relpath(os.path.join(folder, name), PLUGIN_DIR) for p
 NAME = '<b>x</b>'
 POPUP = re.compile(r'\btoast\(')
 # What takes page code: a property or function of the browser, or a word in a template
-TAKES_PAGE_CODE = re.compile(r'v-html|x-html|\binnerHTML|\bouterHTML|\bsrcdoc|insertAdjacentHTML|createContextualFragment|parseFromString|document\.write')
+TAKES_PAGE_CODE = re.compile(r'[vx]-html|\b(?:inner|outer)-?html|\bsrcdoc|insertAdjacentHTML|setHTML|createContextualFragment|parseFromString|document\.write'
+                             r'|(?<!\|)\|\s*safe\b|\bautoescape\s+false', re.IGNORECASE)
 
 # Calls every method of a page with a name in all that the page holds and gets, once for each answer of the server
 OPEN_ALL = """
@@ -51,3 +52,25 @@ def test_popups_get_their_words_as_text(page):
 def test_pages_write_no_page_code():
     assert len(list(filter(_opens_popups, WEB_FILES))) >= 2, 'both pages of the plugin have pop-ups'
     assert {(file, found) for file in WEB_FILES for found in TAKES_PAGE_CODE.findall(read_page(file))} == set()
+
+
+@pytest.mark.parametrize('line, takes_page_code', [
+    ('<p v-html="name"></p>', True),
+    ('<p x-html="name"></p>', True),
+    ('<p :innerHTML="name"></p>', True),
+    ('<p :inner-html.prop="name"></p>', True),
+    ('<p v-bind:outer-html="name"></p>', True),
+    ('<iframe :srcdoc="name"></iframe>', True),
+    ('<p>{{ name | safe }}</p>', True),
+    ('<p>{{ name|upper|safe }}</p>', True),
+    ('{% autoescape false %}', True),
+    ('element.innerHTML = name;', True),
+    ('element.insertAdjacentHTML("beforeend", name);', True),
+    ('<p>{{ name }}</p>', False),
+    ('<p v-text="name"></p>', False),
+    ('<p>{{ names | tojson }}</p>', False),
+    ('element.textContent = known || safe;', False),
+    ('| table User | sort _time', False),
+])
+def test_page_code_is_known_by_its_words(line, takes_page_code):
+    assert bool(TAKES_PAGE_CODE.search(line)) == takes_page_code
