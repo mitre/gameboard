@@ -267,7 +267,7 @@ export default {
             });
         } else {
             this.generateSpecific('ProcessId', link.pid, link.finish, splunkQueries, elkQueries);
-            this.generateSpecific('CommandLine', `"*${b64DecodeUnicode(link.command).split(' ')[0]}*"`, link.finish, splunkQueries, elkQueries);
+            this.generateSpecific('CommandLine', `"*${link.command.split(' ')[0]}*"`, link.finish, splunkQueries, elkQueries);
             if (link.executor.name === 'psh') {
                 this.generateSpecific('CommandLine', '"*powershell*"', link.finish, splunkQueries, elkQueries);
             }

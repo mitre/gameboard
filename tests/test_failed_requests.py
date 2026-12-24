@@ -15,6 +15,10 @@ import pytest
 
 from aiohttp import web
 
+from app.objects.c_ability import Ability
+from app.objects.secondclass.c_executor import Executor
+from app.objects.secondclass.c_fact import Fact
+from app.objects.secondclass.c_link import Link
 from app.utility.base_service import BaseService
 from app.utility.base_world import BaseWorld
 from plugins.gameboard import hook
@@ -79,7 +83,7 @@ RUN = r"""
 const script = require('fs').readFileSync(process.argv[1], 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1]
   .replace(/import\s*{([^}]*)}\s*from[^;]*;/g, (_, names) => `const {${names.replace(/ as /g, ': ')}} = imported;`)
   .replace('export default', 'return');
-const shown = [], known = { toast: ({ message }) => shown.push(message.text ?? message), b64DecodeUnicode: (text) => text };
+const shown = [], known = { toast: ({ message }) => shown.push(message.text ?? message), b64DecodeUnicode: (text) => Buffer.from(text, 'base64').toString() };
 globalThis.document = { createTextNode: (text) => ({ text }) };
 globalThis.setInterval = () => {};
 console.error = () => {};
@@ -139,11 +143,11 @@ def test_window_shows_only_the_output_of_its_own_command(second, output):
     assert _on_page("""
       const answers = {}, page = make((path, { link_id }) => new Promise((give, refuse) => { answers[link_id] = { give, refuse }; }));
       page.openModal('Facts', { id: 'first' });
-      if ('%s' === 'refused') { answers.first.give({ data: { output: 'first' } }); await wait(); }
+      if ('%s' === 'refused') { answers.first.give({ data: { output: btoa('first') } }); await wait(); }
       page.openModal('Facts', { id: 'second' });
       if ('%s' === 'refused') { answers.second.refuse(new Error()); await wait(); return page.linkOutput; }
-      answers.second.give({ data: { output: 'second' } }); await wait();
-      answers.first.give({ data: { output: 'first' } }); await wait();
+      answers.second.give({ data: { output: btoa('second') } }); await wait();
+      answers.first.give({ data: { output: btoa('first') } }); await wait();
       return page.linkOutput;
     """ % (second, second)) == output
 
@@ -177,13 +181,13 @@ def test_searches_hold_every_fact_that_the_page_knows():
 @needs_node
 @pytest.mark.parametrize('side', ['red', 'blue'])
 def test_searches_hold_a_value_as_sysmon_writes_it(side):
-    """No space stands between a value and the quotes, braces or stars around it."""
+    """The page gets a command as the server sends it. No space stands between a value and the quotes, braces or stars around it."""
     guid, command = '8a4c71d5-0c6b-68f1-0000-0010f29d2f00', 'whoami'
-    searches = _on_page("""
-      const facts = [{ trait: 'host.process.guid', value: '%s' }, { trait: 'host.process.recordid', value: 7 }];
-      const link = { pid: 1, pin: 1, finish: '2026-01-01T08:00:00Z', facts, command: '%s /all', executor: { name: 'psh' } };
-      return Object.values(make().generateQueries(link, '%s')).flat();
-    """ % (guid, command, side))
+    link = Link(command=BaseWorld.encode_string(f'{command} /all'), paw='one', ability=Ability(ability_id='one'),
+                executor=Executor(name='psh', platform='windows'))
+    link.pid, link.pin, link.finish = 1, 1, '2026-01-01T08:00:00Z'
+    link.facts = [Fact(trait='host.process.guid', value=guid), Fact(trait='host.process.recordid', value='7')]
+    searches = _on_page('return Object.values(make().generateQueries(%s, "%s")).flat();' % (json.dumps(link.display), side))
 
     quoted = [text for search in searches for text in re.findall('"([^"]*)"', search)]
     assert ('{%s}' % guid if side == 'blue' else '*%s*' % command) in quoted
