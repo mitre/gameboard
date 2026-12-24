@@ -156,12 +156,18 @@ class GameboardApi(BaseService):
         return exchanges
 
     def _find_original_pid(self, sources, fact):
-        """The id of the process that a fact belongs to, also by way of other facts, or 0. Looks at each fact once."""
+        """The id of the process that a fact belongs to, also by way of other facts, or 0. Looks at each fact once.
+
+        A process id that is no number stands for no process, so the search goes on with the other facts.
+        """
         seen, to_check = set(), [fact]
         while to_check:
             fact = to_check.pop()
             if fact.trait == self.PID_FACT:
-                return int(fact.value)
+                try:
+                    return int(fact.value)
+                except (TypeError, ValueError):
+                    continue
             if fact.unique not in seen:
                 seen.add(fact.unique)
                 to_check += reversed(sources.get(fact.unique, []))
