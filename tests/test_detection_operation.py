@@ -1,4 +1,4 @@
-"""The operation that holds the detections of a red operation.
+"""The detections of a red operation, and the operation that holds them.
 
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
@@ -51,3 +51,13 @@ async def test_operation_is_made_whatever_a_user_names_the_objects(services):
         obj.name = 'renamed'
     operation = await _create_operation(services)
     assert (operation.objective.name, operation.adversary.name) == ('renamed', 'renamed')
+
+
+async def test_detection_can_be_looked_for_when_the_other_plugins_are_off(services, monkeypatch):
+    """Tries each kind of detection that the plugin has an ability for, with no settings but its own."""
+    settings = BaseWorld.get_config(name='gameboard')
+    monkeypatch.setattr(BaseWorld, '_app_configuration', dict(gameboard=settings))
+    kinds = [name.removesuffix('_ability') for name in settings if name.endswith('_ability')]
+
+    assert len(kinds) >= 2
+    assert [await GameboardService(services).does_verify_info_match_any_run_link('host', 'T1033', kind, '1') for kind in kinds] == [False] * len(kinds)

@@ -77,7 +77,10 @@ class GameboardService(BaseService):
 
     async def _does_guid_match_any_run_link(self, links, guid):
         pids = [str(link.pid) for link in links]
-        blue_op_name = self.get_config(prop='op_name', name='response')
+        try:
+            blue_op_name = self.get_config(prop='op_name', name='response')
+        except KeyError:  # the plugin Response is off, and only its operation knows which GUID belongs to a process
+            return False
         auto_collect_ops = await self.data_svc.locate('operations', match=dict(name=blue_op_name))
         for auto_collect in auto_collect_ops:
             for link in auto_collect.chain:
