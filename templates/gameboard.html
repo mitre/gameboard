@@ -288,7 +288,7 @@
                                                 <option value="" selected>Select a technique</option>
                                                 <template x-for="(technique, index) in techniques"
                                                           :key="'technique'-index">
-                                                    <option x-text="technique[0] + ': ' + technique[1]"></option>
+                                                    <option :value="technique[0]" x-text="technique[0] + ': ' + technique[1]"></option>
                                                 </template>
                                             </select>
                                         </div>
@@ -303,10 +303,10 @@
                                     </label>
                                     <div class="modal-form-fields pl-2" id="detection-id-choice">
                                         <input type="radio" id="detection-by-pid"
-                                               x-model="detectByGuid" value="0" checked>
+                                               x-model.number="detectByGuid" value="0" checked>
                                         <label for="detection-by-pid">pid</label>
                                         <input type="radio" id="detection-by-guid"
-                                               x-model="detectByGuid" value="1">
+                                               x-model.number="detectByGuid" value="1">
                                         <label for="detection-by-guid">guid</label>
                                     </div>
                                 </div>

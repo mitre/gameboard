@@ -4,15 +4,12 @@ Such a text can hold the name of an operation, a host or a fact, so a name like 
 
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
-import os
 import re
 
 import pytest
 
-from .pages import PLUGIN_DIR, needs_node, on_page, read_page
+from .pages import WEB_FILES, needs_node, on_page, read_page
 
-WEB_FILES = sorted(os.path.relpath(os.path.join(folder, name), PLUGIN_DIR) for part in ('gui', 'templates', 'static')
-                   for folder, _, names in os.walk(os.path.join(PLUGIN_DIR, part)) for name in names if name.endswith(('.vue', '.html', '.js')))
 NAME = '<b>x</b>'
 POPUP = re.compile(r'\btoast\(')
 # What takes page code: a property or function of the browser, or a word in a template

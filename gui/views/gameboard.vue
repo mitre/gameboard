@@ -469,7 +469,7 @@ template(v-if="modal.isOpen")
                                         select#technique-select(v-model="selectedTechnique")
                                             option(value="") Select a technique
                                             template(v-for="technique in techniques", :key="technique[0]")
-                                                option(v-text="technique[0] + ': ' + technique[1]")
+                                                option(:value="technique[0]", v-text="technique[0] + ': ' + technique[1]")
                             div
                                 label(for="detection-id-input" v-tooltip="'In order to add a manual Sysmon GUID detection, a blue agent must have been running on the target system during the red operation.'")
                                     span.has-tooltip-multiline.has-tooltip-right
