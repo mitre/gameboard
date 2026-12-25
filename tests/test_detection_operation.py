@@ -7,9 +7,16 @@ import os
 
 import pytest
 
+from app.objects.c_ability import Ability
 from app.objects.c_adversary import Adversary, DEFAULT_OBJECTIVE_ID
+from app.objects.c_agent import Agent
 from app.objects.c_objective import Objective
+from app.objects.c_operation import Operation
 from app.objects.c_planner import Planner
+from app.objects.secondclass.c_executor import Executor
+from app.objects.secondclass.c_fact import Fact
+from app.objects.secondclass.c_link import Link
+from app.objects.secondclass.c_relationship import Relationship
 from app.service.data_svc import DataService
 from app.utility.base_service import BaseService
 from app.utility.base_world import BaseWorld
@@ -61,3 +68,23 @@ async def test_detection_can_be_looked_for_when_the_other_plugins_are_off(servic
 
     assert len(kinds) >= 2
     assert [await GameboardService(services).does_verify_info_match_any_run_link('host', 'T1033', kind, '1') for kind in kinds] == [False] * len(kinds)
+
+
+@pytest.mark.parametrize('kind, info, found', [('pid', '4711', 'step'), ('pid', '1', False), ('guid', 'one', 'step'), ('guid', 'two', False)])
+async def test_detection_finds_the_step_of_the_process(services, kind, info, found):
+    """The operation that Response names in its settings has collected the GUID "one" of the process 4711."""
+    BaseWorld.apply_config('response', dict(op_name='collection'))
+    ability, executor = Ability(ability_id='ability', technique_id='T1033'), Executor(name='sh', platform='linux')
+    step, collected = (Link(id=name, command='', paw='one', ability=ability, executor=executor) for name in ('step', 'collected'))
+    step.pid = 4711
+    collected.relationships = [Relationship(source=Fact('host.process.id', '4711'), edge='has', target=Fact('host.process.guid', 'one'))]
+    agent = Agent(0, 0, 0, paw='one', host='host')
+    agent.access = BaseWorld.Access.RED
+    red = Operation(id='red', name='red', agents=[agent], access=BaseWorld.Access.RED)
+    blue = Operation(id='blue', name='collection', access=BaseWorld.Access.BLUE)
+    red.chain.append(step)
+    blue.chain.append(collected)
+    for obj in (agent, red, blue):
+        await services['data_svc'].store(obj)
+
+    assert await GameboardService(services).does_verify_info_match_any_run_link('host', 'T1033', kind, info) == found
