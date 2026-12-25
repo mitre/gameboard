@@ -70,8 +70,12 @@ class GameboardService(BaseService):
 
     @staticmethod
     async def _does_pid_match_any_run_link(links, pid):
+        try:
+            pid = int(pid)
+        except (TypeError, ValueError, OverflowError):  # no number, or infinity
+            return False
         for link in links:
-            if link.pid == int(pid):
+            if link.pid == pid:
                 return link.id
         return False
 

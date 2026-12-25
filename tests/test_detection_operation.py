@@ -50,7 +50,7 @@ async def _look_for(client, host, technique, kind, text):
     return (await answer.json())['verified']
 
 
-@pytest.mark.parametrize('text', ['1'])
+@pytest.mark.parametrize('text', ['1', '', ' ', 'abc', None, float('inf')])
 @pytest.mark.parametrize('others', ['exercise', 'other_plugins_off'])
 async def test_text_that_belongs_to_no_process_finds_no_step(client, exercise, request, others, text):
     """Whatever somebody types, for each kind of detection, and also when no other plugin is on."""
