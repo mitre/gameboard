@@ -17,7 +17,7 @@ NAME = '<b>x</b>'
 POPUP = re.compile(r'\btoast\(')
 # What takes page code: a property or function of the browser, or a word in a template
 TAKES_PAGE_CODE = re.compile(r'[vx]-html|\b(?:inner|outer)-?html|\bsrcdoc|insertAdjacentHTML|setHTML|createContextualFragment|parseFromString|document\.write'
-                             r'|(?<!\|)\|\s*safe\b|\bautoescape\s+false', re.IGNORECASE)
+                             r'|\.html\(\s*[^)\s]|(?<!\|)\|\s*safe\b|\bautoescape\s+false', re.IGNORECASE)
 
 # Calls every method of a page with a name in all that the page holds and gets, once for each answer of the server
 OPEN_ALL = """
@@ -66,10 +66,12 @@ def test_pages_write_no_page_code():
     ('{% autoescape false %}', True),
     ('element.innerHTML = name;', True),
     ('element.insertAdjacentHTML("beforeend", name);', True),
+    ('$("#name").html(name);', True),
     ('<p>{{ name }}</p>', False),
     ('<p v-text="name"></p>', False),
     ('<p>{{ names | tojson }}</p>', False),
     ('element.textContent = known || safe;', False),
+    ('text = $("#name").html();', False),
     ('| table User | sort _time', False),
 ])
 def test_page_code_is_known_by_its_words(line, takes_page_code):
