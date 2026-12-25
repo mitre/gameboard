@@ -25,15 +25,15 @@ from plugins.gameboard.app.gameboard_api import GameboardApi
 PID = 4711
 PROCESS = (GameboardApi.PID_FACT, str(PID))
 OTHER_PROCESS = (GameboardApi.PID_FACT, '1')
-NOT_NUMBERS = ['', 'unknown', None]
+NOT_NUMBERS = ['', 'unknown', None, float('inf')]
 GUID = ('host.process.guid', 'one')
 OTHER_GUID = ('host.process.guid', 'two')
 USER = ('host.user.name', 'somebody')
 
 
-def _step(link_id, used=()):
+def _step(link_id, used=(), pin=0):
     link = Link(id=link_id, command='', paw='one', ability=Ability(ability_id=link_id, tactic='detection'), executor=Executor(name='sh', platform='linux'),
-                status=0, used=[Fact(*fact) for fact in used])
+                status=0, used=[Fact(*fact) for fact in used], pin=pin)
     link.pid, link.finish = PID, '2026-01-01T08:00:00Z'
     return link
 
@@ -51,17 +51,18 @@ async def board(monkeypatch):
     auth_svc = AsyncMock(get_permissions=AsyncMock(return_value=[BaseWorld.Access.BLUE]))
     api = GameboardApi(dict(data_svc=data_svc, auth_svc=auth_svc))
 
-    async def ask(steps, relationships=(), origin=blue.id, name='blue'):
-        """The number that each blue step stands beside. A step is given as the facts that it used."""
+    async def ask(steps, relationships=(), origin=blue.id, name='blue', pin=0):
+        """The number that each blue step stands beside. A step is given as the facts that it used, and has the number `pin` before."""
         knowledge_svc = KnowledgeService()
         for source, target in relationships:
             relationship = Relationship(source=Fact(*source), edge='has', origin=origin)
             relationship.target = target and Fact(*target)
             await knowledge_svc.add_relationship(relationship)
         blue.name = name
-        blue.chain[:] = [_step(f'blue step {place}', used) for place, used in enumerate(steps)]
+        blue.chain[:] = [_step(f'blue step {place}', used, pin) for place, used in enumerate(steps)]
         answer = json.loads((await api.get_pieces(SimpleNamespace(json=AsyncMock(return_value=dict(red=red.id, blue=blue.id))))).text)
-        numbers = {link['id']: number for number, sides in answer['exchanges'] for link in sides['blue'] if 'id' in link}
+        numbers = {link['id']: number for number, sides in answer['exchanges'] for link in (*sides['red'], *sides['blue']) if 'id' in link}
+        assert numbers['red step'] == PID, 'the red step and the blue steps of its process stand in one row'
         return [numbers[link.id] for link in blue.chain]
 
     return ask
@@ -90,6 +91,10 @@ async def test_step_stands_beside_the_process_that_its_fact_belongs_to(board, us
 
 async def test_each_step_stands_beside_its_own_process(board):
     assert await board([[PROCESS], [], [GUID], [OTHER_GUID]], [(PROCESS, OTHER_GUID), (OTHER_PROCESS, GUID)]) == [PID, 0, 1, PID]
+
+
+async def test_step_that_used_no_fact_stays_where_it_is(board):
+    assert await board([[], [PROCESS]], pin=1) == [1, PID]
 
 
 async def test_steps_of_the_automatic_collection_stay_where_they_are(board):

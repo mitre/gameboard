@@ -166,7 +166,7 @@ class GameboardApi(BaseService):
             if fact.trait == self.PID_FACT:
                 try:
                     return int(fact.value)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):  # the last one for infinity
                     continue
             if fact.unique not in seen:
                 seen.add(fact.unique)
