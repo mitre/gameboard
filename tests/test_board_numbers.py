@@ -28,6 +28,7 @@ KINDS = {'True Positive': (1, 2), 'False Positive': (0, 1), 'False Negative': (2
 REASONS = {'True Positive': 'detected this activity', 'False Positive': 'not performed', 'False Negative': 'not detected'}
 NOTHING = '-'
 MIN_LOOPS = 11  # counted on the day this test was written; lower it only with a reason
+ONE_OF_EACH = [(min(red, 1), min(blue, 1)) for red, blue in KINDS.values()]
 PAGES = [file for file in WEB_FILES if '/plugin/gameboard/pieces' in read_page(file)]
 OPEN = "{ redOperation: { id: 'red' }, blueOperation: { id: 'blue' } }"
 
@@ -45,8 +46,9 @@ SHOW = """
 """
 
 # Draws the page for each of the answers, as it opens and after each click that it then offers, and tries each entry of every list alone and
-# MANY times: of the lists that the page holds then, and of those in the answers of the server. Both have to be seen in the same places.
-# Gives by the name of the list what is not so, and what stays of a list that is empty at the next look. And all places that were seen.
+# MANY times: of the lists that the page holds then, and, as it opens, of those in the answers of the server. Both have to be seen in the same
+# places. And if one entry of a list that the page holds can be seen, all of them can. Gives by the name of the list what is not so, and what
+# stays of a list that is empty at the next look. And all places that were seen.
 LISTS = """
   const { boards, tags, tactic, MANY } = %s, wrong = {}, seen = new Set();
   const kind = (item) => (Array.isArray(item) ? 'list' : typeof item), copy = structuredClone;
@@ -79,12 +81,15 @@ LISTS = """
       look(page);
       for (const code of draw(page, tags).actions.keys()) if (!done.has(code)) { done.add(code); ways.push([...way, code]); }
       for (const place of lists(page)) {
-        const part = holder(page, place), key = place.at(-1), all = part[key];
-        for (const entry of all) {
-          const [one, many] = [1, MANY].map((size) => { part[key] = Array(size).fill(entry); return look(page); });
-          compare(`${way} ${place.join('.')}`, one, many);
-        }
+        const part = holder(page, place), key = place.at(-1), all = part[key], name = `${way} ${place.join('.')}`;
+        const hidden = all.filter((entry) => {
+          const [none, one, many] = [0, 1, MANY].map((size) => { part[key] = Array(size).fill(entry); page.$watch(place[0]); return look(page); });
+          compare(name, one, many);
+          return String([...none.keys()]) === String([...one.keys()]);
+        });
+        if (hidden.length && hidden.length < all.length) wrong[`${name}, some entries`] = 'nobody ever sees these';
         part[key] = all;
+        page.$watch(place[0]);
       }
     }
     for (const way of lists(answers)) {
@@ -120,13 +125,13 @@ def board(client, services):
         link = Link(id=f'{team} {place}', command='', paw=team, ability=Ability(ability_id=team, tactic='detection', technique_id='T1', technique_name=team),
                     executor=Executor(name='sh', platform='linux'), status=0)
         link.pid = link.pin = number
-        link.finish, link.facts, link.output = '2026-01-01T08:00:00Z', [Fact('host.file.path', team)], team == 'red'
+        link.finish, link.facts, link.output = '2026-01-01T08:00:00Z', [Fact('host.process.recordid', number)], team == 'red'  # gives a query
         return link
 
     async def ask(processes):
         for side, team in enumerate(('red', 'blue')):
             operation = Operation(id=team, name=team, access=BaseWorld.Access[team.upper()])
-            numbers = [number for number, steps in enumerate(processes, start=100) for _ in range(steps[side])]
+            numbers = [number for number, steps in enumerate(processes) for _ in range(steps[side])]  # 0 is what a step without a process has
             operation.chain += [step(team, place, number) for place, number in enumerate(numbers)]
             for old in await services['data_svc'].locate('operations', dict(id=team)):
                 services['data_svc'].ram['operations'].remove(old)
@@ -192,11 +197,17 @@ async def test_every_number_agrees_with_the_answer_of_the_server(board, page):
 
 @needs_node
 @pytest.mark.parametrize('page', PAGES)
-async def test_every_list_is_drawn_from_its_first_entry_on(client, board, page, tmp_path):
-    """One entry is seen in the same places as many, and nothing of a list stays when it is empty at the next look. The answers are of a kind
-    that each tag of the page is seen once, so a list that is never drawn is found too."""
-    pieces, tags = [await board(KINDS.values()), await board([])], list(read_tags(read_page(page)))
+@pytest.mark.parametrize('mixes', [[ONE_OF_EACH, []], [*([process] for process in ONE_OF_EACH), []]], ids=['one board', 'a board for each process'])
+async def test_every_list_is_drawn_from_its_first_entry_on(client, services, board, mixes, page, tmp_path):
+    """One entry is seen in the same places as many, and nothing of a list stays when it is empty at the next look. The server has one of
+    everything, and still each tag of the page has to be seen once. So a list that is never drawn, or that a click fills only from two entries
+    on, is found too."""
+    ram = services['data_svc'].ram
+    ram['operations'], ram['agents'] = [], ram['agents'][:1]
+    ram['abilities'] = [ability for ability in ram['abilities'] if ability.access == BaseWorld.Access.RED][:1]
+    pieces, tags = [await board(processes) for processes in mixes], list(read_tags(read_page(page)))
     operations = await (await client.get('/plugin/gameboard/ops')).json()
+    assert {len(entries) for entries in (*operations.values(), *operations['tactics'].values())} == {1}, 'the server has more than one of something'
     boards = [{'/plugin/gameboard/ops': operations, '/plugin/gameboard/pieces': dict(answer, access=team)} for answer in pieces for team in ('red', 'blue')]
     if page.startswith('templates'):  # the server fills in this page
         page = tmp_path / 'page.html'

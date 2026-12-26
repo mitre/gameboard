@@ -40,7 +40,9 @@ const make = (server, state) => {
   globalThis.restRequest = (method, body, then, path = '/api/rest') => server(path, body).then(({ data }) => then(data));
   const page = { ...(component.data?.() ?? component), ...state, $refs: {}, $api: { get: server, post: server, put: server, patch: server, delete: server } };
   for (const [name, method] of Object.entries(component.methods ?? {})) page[name] = method.bind(page);
-  page.$watch = () => Object.entries(component.watch ?? {}).forEach(([name, watcher]) => (watcher.handler ?? watcher).call(page, page[name]));
+  // Calls what the page wants to be called after a change of its data, or of only one part of it
+  page.$watch = (part) => Object.entries(component.watch ?? {}).filter(([name]) => !part || name === part)
+    .forEach(([name, watcher]) => (watcher.handler ?? watcher).call(page, page[name]));
   return page;
 };
 // Makes the function of a code on the page only once
@@ -57,7 +59,11 @@ const draw = (page, tags) => {
       const show = (more, inside = entries) => {
         let all = more ? Object.assign(Object.create(names), more) : names;
         if (['if', 'show'].some((name) => name in tag && !read(tag[name], all))) return;
-        if (data && place) all = (page.$data ??= {})[place] ??= Object.assign(Object.create(all), read(data, all));  // the first tag holds the page itself
+        if (data && place) {  // the first tag holds the page itself. A tag keeps its data until they would start as something else
+          const start = read(data, all), before = (page.$data ??= {})[place]?.[1];
+          if (before !== JSON.stringify(start)) page.$data[place] = [Object.assign(Object.create(all), start), JSON.stringify(start)];
+          all = page.$data[place][0];
+        }
         drawn.set(`${place}:${inside}`, place);
         const calls = tag.type === 'radio' && 'model.number' in tag ? { '@change': `${tag['model.number']} = ${tag.value}` } : {};
         for (const [name, text] of Object.entries({ ...tag, ...calls })) {
