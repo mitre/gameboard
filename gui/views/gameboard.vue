@@ -34,6 +34,8 @@ export default {
         },
         access: '',
         dataExchanges: [],
+        // The operations that dataExchanges belongs to. Somebody can choose others while the answer about them is on its way
+        shownOperations: { red: '', blue: '' },
         exchanges: {
             red: [],
             blue: []
@@ -90,8 +92,10 @@ export default {
         setInterval(() => this.getGameboardData(), 3000);
     },
     async getGameboardData() {
+        const operations = { red: this.redOperation.id, blue: this.blueOperation.id };
         const render = (data) => {
             this.resetTables();
+            this.shownOperations = operations;
             this.redOperation.state = data.red_op_state;
             this.blueOperation.state = data.blue_op_state;
             this.redOperation.points = data.points[0];
@@ -106,12 +110,9 @@ export default {
             });
             this.updateStats(data.exchanges);
         };
-        if (this.redOperation.id && this.blueOperation.id) {
+        if (operations.red && operations.blue) {
             try {
-                const res = await this.$api.post("/plugin/gameboard/pieces", {
-                    red: this.redOperation.id,
-                    blue: this.blueOperation.id
-                });
+                const res = await this.$api.post("/plugin/gameboard/pieces", operations);
                 render(res.data);
             } catch (error) {
                 console.error(error);
@@ -182,25 +183,22 @@ export default {
             false_neg: '-',
         };
     },
-    async getOutput(linkID) {
+    async getOutput(operationID, linkID) {
         function loadResults(data) {
-            return data.output ? b64DecodeUnicode(data.output) : '';
+            return data.result ? b64DecodeUnicode(data.result) : '';
         }
         try {
-            const res = await this.$api.post("/api/rest", {
-                index: 'result',
-                link_id: linkID
-            });
+            const res = await this.$api.get(`/api/v2/operations/${encodeURIComponent(operationID)}/links/${encodeURIComponent(linkID)}/result`);
             if (this.modal.content?.id === linkID) this.linkOutput = loadResults(res.data);
         } catch (error) {
             if (this.modal.content?.id === linkID) this.showError(error, 'The output of this command could not be read');
         }
     },
-    openModal(title, data = {}) {
+    openModal(title, data = {}, operationID = '') {
         this.modal.title = title;
         if (data) this.modal.content = data;
         this.linkOutput = '';
-        if (title.includes('Fact') && data.id) this.getOutput(data.id);
+        if (title.includes('Fact') && data.id) this.getOutput(operationID, data.id);
         this.modal.isOpen = true;
     },
     updateStats(exchanges) {
@@ -386,7 +384,7 @@ div#gameboardPage
                         td(colspan="2")
                             div(v-show="exchange[1].red.length > 0", class="is-flex is-align-items-flex-end is-flex-direction-column")
                             template(v-for="redOp in exchange[1].red")
-                                div.p-2.card.has-red-line.my-2.has-text-centered(@click="openModal('Facts', redOp)", :class="{'is-red-team': access === 'red', 'has-background-black-ter': access !== 'red'}")
+                                div.p-2.card.has-red-line.my-2.has-text-centered(@click="openModal('Facts', redOp, shownOperations.red)", :class="{'is-red-team': access === 'red', 'has-background-black-ter': access !== 'red'}")
                                     button.facts-link.has-text-white(v-text="redOp.ability.name")
                                     template(v-if="access === 'red'")
                                         div.is-flex.is-flex-direction-column.align-center
@@ -413,7 +411,7 @@ div#gameboardPage
                             template(v-if="exchange[1].blue.length > 0 && exchange[1].blue[0].finish")
                                 div.is-flex.is-justify-content-flex-start.is-flex-direction-column
                                 template(v-for="blueOp in exchange[1].blue")
-                                    div.p-2.my-2.card.has-blue-line.has-text-centered(@click="openModal('Facts', blueOp)", :class="{'is-blue-team': access === 'blue', 'has-background-black-ter': access !== 'blue'}")
+                                    div.p-2.my-2.card.has-blue-line.has-text-centered(@click="openModal('Facts', blueOp, shownOperations.blue)", :class="{'is-blue-team': access === 'blue', 'has-background-black-ter': access !== 'blue'}")
                                         template(v-if="access === 'red'")
                                             span.is-italic(v-text="blueOp.ability && blueOp.ability.name ? blueOp.ability.name : 'Click for more details.'")
                                         template(v-if="access === 'blue'")

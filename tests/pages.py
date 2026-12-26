@@ -43,9 +43,9 @@ const make = (server, state) => {
 // Makes the function of a code on the page only once
 const made = {}, code = (...text) => (made[text] ??= new Function(...text));
 // Draws a page from its tags. Gives each tag that can be seen, by its number and the entries of the lists that it is drawn for (an entry that
-// stands in a list twice counts once), and what can be clicked or changed there: the code and its names.
+// stands in a list twice counts once), what can be clicked or changed there (the code and its names), and the same for each place.
 const draw = (page, tags) => {
-  const drawn = new Map(), actions = new Map();
+  const drawn = new Map(), actions = new Map(), places = [];
   const read = (text, names) => code('page', 'names', `with (page) with (names) { return (${text}); }`)(page, names);
   const visit = (from, to, names, entries) => {
     for (let at = from, next; at < to; at = next) {
@@ -57,7 +57,9 @@ const draw = (page, tags) => {
         drawn.set(`${place}:${inside}`, place);
         for (const [name, text] of Object.entries(tag)) {
           if (name === 'text' || name.startsWith(':')) read(text, all);
-          if (/^@(click|change)$/.test(name) && !actions.has(text)) actions.set(text, all);
+          if (!/^@(click|change)$/.test(name)) continue;
+          places.push([text, all]);
+          if (!actions.has(text)) actions.set(text, all);
         }
         visit(place + 1, next, all, inside);
       };
@@ -68,7 +70,7 @@ const draw = (page, tags) => {
     }
   };
   visit(0, tags.length, {}, '');
-  return { drawn, actions };
+  return { drawn, actions, places };
 };
 const act = async (page, text, names) => {
   const result = code('page', 'names', 'text', 'with (page) with (names) { return eval(text); }')(page, names, text);

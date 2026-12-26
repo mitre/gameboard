@@ -34,7 +34,7 @@ async def test_operation_is_made_whatever_a_user_names_the_objects(services):
 @pytest.fixture
 def other_plugins_off(exercise, monkeypatch):
     settings = BaseWorld._app_configuration
-    monkeypatch.setattr(BaseWorld, '_app_configuration', {name: settings[name] for name in ('agents', 'gameboard')})
+    monkeypatch.setattr(BaseWorld, '_app_configuration', {name: settings[name] for name in ('main', 'agents', 'gameboard') if name in settings})
 
 
 def _kinds():

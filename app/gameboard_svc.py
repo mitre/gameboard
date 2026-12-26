@@ -9,6 +9,7 @@ from app.utility.base_service import BaseService
 
 
 class GameboardService(BaseService):
+    DETECTION_PAW = 'gameboard_detection'
 
     def __init__(self, services):
         self.data_svc = services.get('data_svc')
@@ -57,6 +58,13 @@ class GameboardService(BaseService):
             if self._detection_exists(blue_op[0], verify_type, link):
                 return True
         return False
+
+    async def give_detections_a_text_as_id(self):
+        """As every step in Caldera has. Earlier versions gave a detection a number, and it can be in the saved state of the server."""
+        for operation in await self.data_svc.locate('operations'):
+            for link in operation.chain:
+                if link.paw == self.DETECTION_PAW:
+                    link.id = str(link.id)
 
     """PRIVATE"""
 
@@ -108,7 +116,7 @@ class GameboardService(BaseService):
         # a user can give the default objective another name, its id stays
         obj = (await self.data_svc.locate('objectives', match=dict(id=DEFAULT_OBJECTIVE_ID)) or
                await self.data_svc.locate('objectives', match=dict(name='default')))[0]
-        agent = Agent(0, 0, 0, paw='gameboard_detection')
+        agent = Agent(0, 0, 0, paw=self.DETECTION_PAW)
         access = self.Access.BLUE
         detection_operation = Operation(name=red_op_name+'_'+str(red_op_id)+self.blue_op_name_modifier, agents=[agent],
                                         adversary=adversary, access=access, planner=planner, group='blue')
@@ -131,7 +139,7 @@ class GameboardService(BaseService):
         self.file_svc.write_result_file(str(link.id), self.encode_string(str(link_pid)))
 
     def _create_and_setup_verification_link(self, ability, link_pid):
-        link = Link(command=None, paw='gameboard_detection', ability=ability, executor=next(ability.executors))
+        link = Link(command=None, paw=self.DETECTION_PAW, ability=ability, executor=next(ability.executors))
         fact = Fact(trait='host.process.id', value=link_pid)
         link.used.append(fact)
         link.facts.append(fact)
@@ -140,6 +148,6 @@ class GameboardService(BaseService):
         link.finish = self.data_svc.get_current_timestamp()
         link.output = True
         link.status = 0
-        link.id = link.generate_number()
+        link.id = str(link.generate_number())
         link.pin = link_pid
         return link

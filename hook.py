@@ -24,6 +24,7 @@ async def enable(services):
 async def expansion(services):
     data_svc = services.get('data_svc')
     await _apply_hidden_access_to_loaded_files(data_svc)
+    await services.get('gameboard_svc').give_detections_a_text_as_id()
 
 
 async def _apply_hidden_access_to_loaded_files(data_svc):

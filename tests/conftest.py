@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import glob
 import os
@@ -7,7 +8,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from aiohttp import web
+from argon2 import PasswordHasher
 
+import server
+from app.api.v2 import make_app, request_size_middleware
 from app.objects.c_ability import Ability
 from app.objects.c_adversary import Adversary
 from app.objects.c_agent import Agent
@@ -18,15 +22,18 @@ from app.objects.secondclass.c_executor import Executor
 from app.objects.secondclass.c_fact import Fact
 from app.objects.secondclass.c_link import Link
 from app.objects.secondclass.c_relationship import Relationship
+from app.service.app_svc import AppService
+from app.service.auth_svc import HEADER_API_KEY, AuthService
+from app.service.contact_svc import ContactService
 from app.service.data_svc import DataService
 from app.service.knowledge_svc import KnowledgeService
 from app.utility.base_service import BaseService
 from app.utility.base_world import BaseWorld
-from plugins.gameboard import hook
-
 from .pages import PLUGIN_DIR
 
 CORE_DIR = os.path.abspath(os.path.join(PLUGIN_DIR, '..', '..'))
+NAME = os.path.basename(PLUGIN_DIR)
+KEYS = dict(red='example-red', blue='example-blue')  # what a user of each team sends instead of a login
 
 
 @pytest.fixture
@@ -79,10 +86,21 @@ async def exercise(services):
 
 @pytest.fixture
 async def client(services, exercise, aiohttp_client, monkeypatch):
-    """Asks the routes of the plugin on a web server, as somebody of the blue team."""
-    app = web.Application()
-    services.update(app_svc=SimpleNamespace(application=app), rest_svc=AsyncMock(),
-                    auth_svc=AsyncMock(get_permissions=AsyncMock(return_value=[BaseWorld.Access.BLUE])))
+    """Asks the server of Caldera, on which the plugin was turned on, as somebody of the blue team."""
     monkeypatch.chdir(CORE_DIR)
-    await hook.enable(services)
-    return await aiohttp_client(app)
+    monkeypatch.setattr('app.utility.config_util.PasswordHasher', lambda: PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
+    settings = BaseWorld.strip_yml(os.path.join('conf', 'default.yml'))[0]
+    settings.update({f'api_key_{team}': key for team, key in KEYS.items()}, plugins=[NAME], users={})
+    BaseWorld.apply_config('main', settings, apply_hash=True)
+    app = web.Application(middlewares=[request_size_middleware])
+    app_svc, auth_svc, _ = AppService(app), AuthService(), ContactService()
+    services.update(rest_svc=AsyncMock())
+    await auth_svc.apply(app, BaseWorld.get_config('users'))
+    await auth_svc.set_login_handlers(services)
+    app_svc.register_subapp('/api/v2', make_app(services))
+    server.init_swagger_documentation(app)
+    others = asyncio.all_tasks()
+    await app_svc.load_plugins([NAME])
+    await asyncio.wait(asyncio.all_tasks() - others)
+    await app_svc.load_plugin_expansions(app_svc.get_loaded_plugins())
+    return await aiohttp_client(app, headers={HEADER_API_KEY: KEYS['blue']})

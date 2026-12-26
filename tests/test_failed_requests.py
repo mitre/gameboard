@@ -85,7 +85,7 @@ def test_page_says_that_a_request_failed():
         let asked = false;
         shown.length = 0;
         const page = make(async () => { asked = true; throw new Error('refused'); }, open);
-        try { await page[name](operation); } catch { /* a method that needs something else */ }
+        try { await page[name](operation, operation); } catch { /* a method that needs something else */ }
         if (asked) messages[name] = [...shown];
       }
       return messages;
@@ -109,13 +109,13 @@ def test_page_gives_the_reason_of_the_server():
 def test_window_shows_only_the_output_of_its_own_command(second, output):
     """Also when that output cannot be read, and when the output of the command before comes last."""
     assert on_page("""
-      const answers = {}, page = make((path, { link_id }) => new Promise((give, refuse) => { answers[link_id] = { give, refuse }; }));
-      page.openModal('Facts', { id: 'first' });
-      if ('%s' === 'refused') { answers.first.give({ data: { output: btoa('first') } }); await wait(); }
-      page.openModal('Facts', { id: 'second' });
+      const answers = {}, page = make((path) => new Promise((give, refuse) => { answers[path.split('/').at(-2)] = { give, refuse }; }));
+      page.openModal('Facts', { id: 'first' }, 'red');
+      if ('%s' === 'refused') { answers.first.give({ data: { result: btoa('first') } }); await wait(); }
+      page.openModal('Facts', { id: 'second' }, 'red');
       if ('%s' === 'refused') { answers.second.refuse(new Error()); await wait(); return page.linkOutput; }
-      answers.second.give({ data: { output: btoa('second') } }); await wait();
-      answers.first.give({ data: { output: btoa('first') } }); await wait();
+      answers.second.give({ data: { result: btoa('second') } }); await wait();
+      answers.first.give({ data: { result: btoa('first') } }); await wait();
       return page.linkOutput;
     """ % (second, second)) == output
 
@@ -123,8 +123,8 @@ def test_window_shows_only_the_output_of_its_own_command(second, output):
 @needs_node
 def test_window_says_nothing_about_the_command_before():
     assert on_page("""
-      const refusals = {}, page = make((path, { link_id }) => new Promise((give, refuse) => { refusals[link_id] = refuse; }));
-      for (const id of ['first', 'second']) page.openModal('Facts', { id });
+      const refusals = {}, page = make((path) => new Promise((give, refuse) => { refusals[path.split('/').at(-2)] = refuse; }));
+      for (const id of ['first', 'second']) page.openModal('Facts', { id }, 'red');
       refusals.first(new Error()); await wait();
       const before = shown.length;
       refusals.second(new Error()); await wait();
