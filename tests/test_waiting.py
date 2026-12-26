@@ -71,7 +71,7 @@ def test_every_asynchronous_function_is_waited_for():
     calls = [(f'{file.relative_to(PLUGIN)}:{call.lineno} {ast.unparse(call.func)}', waits)
              for file in _files_of_plugin() for call, waits in _calls(file.read_text(encoding='utf-8'))]
 
-    assert len(calls) >= 56  # as many as on 24 Dec 2026
+    assert len(calls) >= 51  # as many as on 26 Dec 2026, without the older page
     assert [name for name, waits in calls if not waits] == [], 'write await right before the call, or before the asyncio function that gets it'
 
 

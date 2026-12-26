@@ -1,4 +1,4 @@
-"""The pages show a text of the server as text.
+"""The page shows a text of the server as text.
 
 Such a text can hold the name of an operation, a host or a fact, so a name like <b>x</b> has to look the same on the page.
 
@@ -47,7 +47,7 @@ def test_popups_get_their_words_as_text(page):
 
 
 def test_pages_write_no_page_code():
-    assert len(list(filter(_opens_popups, WEB_FILES))) >= 2, 'both pages of the plugin have pop-ups'
+    assert any(map(_opens_popups, WEB_FILES)), 'the page of the plugin has pop-ups'
     assert {(file, found) for file in WEB_FILES for found in TAKES_PAGE_CODE.findall(read_page(file))} == set()
 
 

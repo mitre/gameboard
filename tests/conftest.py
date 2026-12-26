@@ -4,8 +4,6 @@ import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
-import aiohttp_jinja2
-import jinja2
 import pytest
 
 from aiohttp import web
@@ -83,7 +81,6 @@ async def exercise(services):
 async def client(services, exercise, aiohttp_client, monkeypatch):
     """Asks the routes of the plugin on a web server, as somebody of the blue team."""
     app = web.Application()
-    aiohttp_jinja2.setup(app, loader=jinja2.FileSystemLoader(os.path.join(PLUGIN_DIR, 'templates')))
     services.update(app_svc=SimpleNamespace(application=app), rest_svc=AsyncMock(),
                     auth_svc=AsyncMock(get_permissions=AsyncMock(return_value=[BaseWorld.Access.BLUE])))
     monkeypatch.chdir(CORE_DIR)

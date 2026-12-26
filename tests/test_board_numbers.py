@@ -1,4 +1,4 @@
-"""The numbers and lists of the pages say the same as the answer of the server.
+"""The numbers and lists of the page say the same as the answer of the server.
 
 What the three shares mean follows from the points that the server gives, always for one process of the board:
 - true positive: red ran a step in it and blue has a step for it, so red gets no points;
@@ -142,6 +142,10 @@ def board(client, services):
     return ask
 
 
+def test_the_page_with_the_board_is_found():
+    assert PAGES
+
+
 @needs_node
 @pytest.mark.parametrize('page', PAGES)
 @pytest.mark.parametrize('processes, shares', [
@@ -191,14 +195,14 @@ async def test_every_number_agrees_with_the_answer_of_the_server(board, page):
         if not right:
             wrong.append((counts, answer['points'], numbers))
 
-    assert len(PAGES) >= 2 and len(boards) > 64
+    assert len(boards) > 64
     assert wrong[:3] == []
 
 
 @needs_node
 @pytest.mark.parametrize('page', PAGES)
 @pytest.mark.parametrize('mixes', [[ONE_OF_EACH, []], [*([process] for process in ONE_OF_EACH), []]], ids=['one board', 'a board for each process'])
-async def test_every_list_is_drawn_from_its_first_entry_on(client, services, board, mixes, page, tmp_path):
+async def test_every_list_is_drawn_from_its_first_entry_on(client, services, board, mixes, page):
     """One entry is seen in the same places as many, and nothing of a list stays when it is empty at the next look. The server has one of
     everything, and still each tag of the page has to be seen once. So a list that is never drawn, or that a click fills only from two entries
     on, is found too."""
@@ -209,9 +213,6 @@ async def test_every_list_is_drawn_from_its_first_entry_on(client, services, boa
     operations = await (await client.get('/plugin/gameboard/ops')).json()
     assert {len(entries) for entries in (*operations.values(), *operations['tactics'].values())} == {1}, 'the server has more than one of something'
     boards = [{'/plugin/gameboard/ops': operations, '/plugin/gameboard/pieces': dict(answer, access=team)} for answer in pieces for team in ('red', 'blue')]
-    if page.startswith('templates'):  # the server fills in this page
-        page = tmp_path / 'page.html'
-        page.write_text(await (await client.get('/plugin/gameboard/gui')).text(), encoding='utf-8')
 
     result = on_page(LISTS % json.dumps(dict(boards=boards, tags=[attributes for _, attributes, _ in tags],
                                              tactic=next(iter(operations['tactics'])), MANY=9)), page)

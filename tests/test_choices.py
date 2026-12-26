@@ -3,7 +3,6 @@
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
 import json
-import os
 import re
 
 import pytest
@@ -55,15 +54,11 @@ FILL_IN = """
 
 
 @pytest.fixture(params=[file for file in WEB_FILES if read_choices(read_page(file))])
-async def ways(request, client, exercise, tmp_path):
+async def ways(request, client, exercise):
     """Every way to fill in a page of the plugin, with a text typed that is a right entry for each kind of detection."""
-    page = request.param
-    if page.startswith('templates'):  # the server fills in this page
-        page = tmp_path / os.path.basename(page)
-        page.write_text(await (await client.get('/plugin/gameboard/gui')).text(), encoding='utf-8')
     operations = await (await client.get('/plugin/gameboard/ops')).json()
-    return on_page(FILL_IN % json.dumps(dict(choices=read_choices(read_page(page)), operations=operations, UNKNOWN=UNKNOWN,
-                                             typed=dict(detectionID=str(exercise.pid)))), page)
+    return on_page(FILL_IN % json.dumps(dict(choices=read_choices(read_page(request.param)), operations=operations, UNKNOWN=UNKNOWN,
+                                             typed=dict(detectionID=str(exercise.pid)))), request.param)
 
 
 async def _answer(client, asked, **other):
@@ -88,7 +83,7 @@ async def test_server_knows_each_choice_that_a_page_sends(ways, client):
 def test_every_choice_is_found():
     found = {file: len(read_choices(read_page(file))) for file in WEB_FILES}
 
-    assert len(found) >= 2 and min(found.values()) >= 6
+    assert min(found.values()) >= 6
     assert found == {file: len(CHOICE.findall(read_page(file))) for file in WEB_FILES}
 
 

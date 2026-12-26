@@ -5,7 +5,6 @@ from collections import defaultdict
 from copy import deepcopy
 
 from aiohttp import web
-from aiohttp_jinja2 import template
 
 from app.objects.c_ability import Ability
 from app.objects.c_source import Source
@@ -40,16 +39,6 @@ class GameboardApi(BaseService):
         self.rest_svc = services.get('rest_svc')
         self.gameboard_svc = services.get('gameboard_svc')
 
-    @template('gameboard.html')
-    async def splash(self, request):
-        red_ops = [red.display for red in await self.data_svc.locate('operations', dict(access=self.Access.RED))]
-        blue_ops = [blue.display for blue in await self.data_svc.locate('operations', dict(access=self.Access.BLUE))]
-        agents = await self.data_svc.locate('agents', match=dict(access=BaseService.Access.RED))
-        hosts = set(agt.host for agt in agents)
-        abilities = await self.data_svc.locate('abilities', match=dict(access=BaseService.Access.RED))
-        tactics = await self._construct_splash_tactics(abilities)
-        return dict(red_ops=red_ops, blue_ops=blue_ops, hosts=hosts, tactics=tactics)
-
     async def get_ops(self, request):
         red_ops = [red.display for red in await self.data_svc.locate('operations', dict(access=self.Access.RED))]
         blue_ops = [blue.display for blue in await self.data_svc.locate('operations', dict(access=self.Access.BLUE))]
@@ -57,7 +46,7 @@ class GameboardApi(BaseService):
         hosts = set(agt.host for agt in agents)
         hosts = list(hosts)
         abilities = await self.data_svc.locate('abilities', match=dict(access=BaseService.Access.RED))
-        tactics = await self._construct_splash_tactics(abilities)
+        tactics = await self._construct_tactics(abilities)
         return web.json_response(dict(red_ops=red_ops, blue_ops=blue_ops, hosts=hosts, tactics=tactics))
 
     async def get_pieces(self, request):
@@ -228,7 +217,7 @@ class GameboardApi(BaseService):
         return dict(value=-1, reason='low visibility {} team activity not detected'.format(self.RED_TEAM))
 
     @staticmethod
-    async def _construct_splash_tactics(abilities):
+    async def _construct_tactics(abilities):
         tactics = dict()
         for ab in abilities:
             technique = (ab.technique_id, ab.technique_name)

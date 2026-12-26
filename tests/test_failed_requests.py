@@ -65,7 +65,7 @@ async def _status(route, body):
 async def test_no_route_says_done_when_the_server_failed(routes):
     answers = {f'{route.method} {route.resource.canonical}': await _status(route, BODY) for route in routes if route.method != 'HEAD'}
 
-    assert len(answers) >= 6
+    assert len(answers) >= 5
     assert {name: status for name, status in answers.items() if status < 500} == {}
 
 
