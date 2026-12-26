@@ -17,6 +17,7 @@ import pytest
 from app.objects.c_ability import Ability
 from app.objects.c_operation import Operation
 from app.objects.secondclass.c_executor import Executor
+from app.objects.secondclass.c_fact import Fact
 from app.objects.secondclass.c_link import Link
 from app.utility.base_world import BaseWorld
 
@@ -26,6 +27,7 @@ from .pages import WEB_FILES, read_tags, needs_node, on_page, read_page
 KINDS = {'True Positive': (1, 2), 'False Positive': (0, 1), 'False Negative': (2, 0)}
 REASONS = {'True Positive': 'detected this activity', 'False Positive': 'not performed', 'False Negative': 'not detected'}
 NOTHING = '-'
+MIN_LOOPS = 11  # counted on the day this test was written; lower it only with a reason
 PAGES = [file for file in WEB_FILES if '/plugin/gameboard/pieces' in read_page(file)]
 OPEN = "{ redOperation: { id: 'red' }, blueOperation: { id: 'blue' } }"
 
@@ -42,29 +44,66 @@ SHOW = """
   return all;
 """
 
-# Cuts each list in the answers of the server down to one entry and then to none, and gives by its name: whether the page holds that entry,
-# and whether it holds nothing of the answer before when the list is empty. Numbers are not entries of a list, such as the points of both teams.
-CUT = """
-  const answers = %s, found = {}, state = () => (""" + OPEN + """);
-  const lists = (value, way) => Object.entries(value ?? {}).flatMap(([key, item]) => Array.isArray(item)
-    ? (item.some((entry) => typeof entry !== 'number') ? [[...way, key]] : []) : typeof item === 'object' ? lists(item, [...way, key]) : []);
-  const cut = (way, size) => {
-    const copy = JSON.parse(JSON.stringify(answers)), key = way.at(-1), holder = way.slice(0, -1).reduce((value, name) => value[name], copy);
-    holder[key] = holder[key].slice(0, size);
-    return [copy, JSON.stringify(holder[key][0])];
+# Draws the page for each of the answers, as it opens and after each click that it then offers, and tries each entry of every list alone and
+# MANY times: of the lists that the page holds then, and of those in the answers of the server. Both have to be seen in the same places.
+# Gives by the name of the list what is not so, and what stays of a list that is empty at the next look. And all places that were seen.
+LISTS = """
+  const { boards, tags, tactic, MANY } = %s, wrong = {}, seen = new Set();
+  const kind = (item) => (Array.isArray(item) ? 'list' : typeof item), copy = structuredClone;
+  // The numbers of the points, and a pair of a process id and its steps, are no lists that can be longer or shorter
+  const isList = (item) => Array.isArray(item) && new Set(item.map(kind)).size === 1 && kind(item[0]) !== 'number';
+  const lists = (value, way = []) => Object.entries(value ?? {}).flatMap(([key, item]) => (typeof item !== 'object' ? []
+    : [...(isList(item) ? [[...way, key]] : []), ...lists(item, [...way, key])]));
+  const holder = (value, way) => way.slice(0, -1).reduce((part, name) => part[name], value);
+  const look = (page) => { const { drawn } = draw(page, tags); drawn.forEach((place) => seen.add(place)); return drawn; };
+  const compare = (name, one, many) => {
+    const other = [[one, many], [many, one]].flatMap(([some, others]) => [...some].filter(([key]) => !others.has(key)).map(([, place]) => place));
+    if (other.length) wrong[name] = [...new Set(other)];
   };
-  const load = async (page) => { await page.initGameboard(); await page.getGameboardData(); await wait(); return JSON.stringify(page); };
-  for (const way of lists(answers, [])) {
-    const [one, entry] = cut(way, 1), [none] = cut(way, 0), asked = new Set();
-    let answer = one;
-    const server = async (path) => { asked.add(path); return { data: answer[path] }; };
-    const page = make(server, state()), count = (text) => text.split(entry).length;
-    const withOne = await load(page);
-    answer = none;
-    const after = await load(page), fresh = await load(make(server, state()));
-    if (asked.has(way[0])) found[way.join(' ')] = [count(withOne) > count(fresh), after === fresh];
+  // What the page holds, with equal entries of a list only once
+  const once = (value) => {
+    if (Array.isArray(value)) return [...new Map(value.map(once).map((item) => [JSON.stringify(item), item])).values()];
+    return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, once(item)])) : value;
+  };
+  const held = (value) => JSON.stringify(once(value));
+  const load = async (page) => { await page.initGameboard(); await page.getGameboardData(); await wait(); return held(page); };
+  const open = async (server) => {
+    const page = make(server, { redOperation: { id: 'red' }, blueOperation: { id: 'blue' }, selectedTactic: tactic });
+    return [page, await load(page)];
+  };
+  for (const answers of boards) {
+    const done = new Set(), ways = [[]];
+    for (const way of ways) {
+      const [page] = await open(async (path) => ({ data: copy(answers[path] ?? {}) }));
+      for (const code of way) await act(page, code, draw(page, tags).actions.get(code));
+      look(page);
+      for (const code of draw(page, tags).actions.keys()) if (!done.has(code)) { done.add(code); ways.push([...way, code]); }
+      for (const place of lists(page)) {
+        const part = holder(page, place), key = place.at(-1), all = part[key];
+        for (const entry of all) {
+          const [one, many] = [1, MANY].map((size) => { part[key] = Array(size).fill(entry); return look(page); });
+          compare(`${way} ${place.join('.')}`, one, many);
+        }
+        part[key] = all;
+      }
+    }
+    for (const way of lists(answers)) {
+      const cut = (entries) => { const other = copy(answers); holder(other, way)[way.at(-1)] = entries; return other; };
+      const name = way.join('.');
+      for (const entry of holder(answers, way)[way.at(-1)]) {
+        let answer = cut(Array(MANY).fill(entry));
+        const server = async (path) => ({ data: copy(answer[path] ?? {}) });
+        const [many, ofMany] = await open(server);
+        answer = cut([entry]);
+        const [one, ofOne] = await open(server);
+        compare(name, look(one), look(many));
+        if (ofOne !== ofMany) wrong[`${name} with one entry`] = 'the page holds something else';
+        answer = cut([]);
+        if (await load(one) !== (await open(server))[1]) wrong[`${name} when it is empty`] = 'something stays';
+      }
+    }
   }
-  return found;
+  return { wrong, seen: [...seen] };
 """
 
 
@@ -78,10 +117,10 @@ def _places(page):
 def board(client, services):
     """Asks the server for the board of an exercise with these processes, given as how many steps red and blue have for each."""
     def step(team, place, number):
-        link = Link(id=f'{team} {place}', command='', paw=team, ability=Ability(ability_id=team, tactic='detection'),
+        link = Link(id=f'{team} {place}', command='', paw=team, ability=Ability(ability_id=team, tactic='detection', technique_id='T1', technique_name=team),
                     executor=Executor(name='sh', platform='linux'), status=0)
         link.pid = link.pin = number
-        link.finish = '2026-01-01T08:00:00Z'
+        link.finish, link.facts, link.output = '2026-01-01T08:00:00Z', [Fact('host.file.path', team)], team == 'red'
         return link
 
     async def ask(processes):
@@ -152,13 +191,20 @@ async def test_every_number_agrees_with_the_answer_of_the_server(board, page):
 
 
 @needs_node
-@pytest.mark.parametrize('page, most', [(page, 1 if page.startswith('templates') else 5) for page in PAGES])
-async def test_every_list_of_the_server_is_on_the_page_from_its_first_entry_on(client, board, page, most):
-    """And nothing of it stays when it is empty at the next look. The server itself fills in the other lists of the older page."""
-    answers = {'/plugin/gameboard/pieces': await board(KINDS.values()),
-               '/plugin/gameboard/ops': await (await client.get('/plugin/gameboard/ops')).json()}
+@pytest.mark.parametrize('page', PAGES)
+async def test_every_list_is_drawn_from_its_first_entry_on(client, board, page, tmp_path):
+    """One entry is seen in the same places as many, and nothing of a list stays when it is empty at the next look. The answers are of a kind
+    that each tag of the page is seen once, so a list that is never drawn is found too."""
+    pieces, tags = [await board(KINDS.values()), await board([])], list(read_tags(read_page(page)))
+    operations = await (await client.get('/plugin/gameboard/ops')).json()
+    boards = [{'/plugin/gameboard/ops': operations, '/plugin/gameboard/pieces': dict(answer, access=team)} for answer in pieces for team in ('red', 'blue')]
+    if page.startswith('templates'):  # the server fills in this page
+        page = tmp_path / 'page.html'
+        page.write_text(await (await client.get('/plugin/gameboard/gui')).text(), encoding='utf-8')
 
-    found = on_page(CUT % json.dumps(answers), page)
+    result = on_page(LISTS % json.dumps(dict(boards=boards, tags=[attributes for _, attributes, _ in tags],
+                                             tactic=next(iter(operations['tactics'])), MANY=9)), page)
 
-    assert len(found) >= most
-    assert {name: seen for name, seen in found.items() if seen != [True, True]} == {}
+    assert sum('loop' in attributes for _, attributes, _ in tags) >= MIN_LOOPS
+    assert {name: [tags[place] for place in places] if isinstance(places, list) else places for name, places in result['wrong'].items()} == {}
+    assert [tag for place, tag in enumerate(tags) if place not in result['seen']] == [], 'nobody ever sees these'

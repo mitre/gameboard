@@ -12,10 +12,11 @@ PLUGIN_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 PAGE = os.path.join('gui', 'views', 'gameboard.vue')
 WEB_FILES = sorted(os.path.relpath(os.path.join(folder, name), PLUGIN_DIR) for part in ('gui', 'templates', 'static')
                    for folder, _, names in os.walk(os.path.join(PLUGIN_DIR, part)) for name in names if name.endswith(('.vue', '.html', '.js')))
-# A tag with its id, its attributes and the text behind it. A page that is made for Vue is written in pug, where a div needs no name.
+# A tag with its depth, its id, its attributes and the text behind it. A page that is made for Vue is written in pug, where a div needs no name.
 PUG = re.compile(r'<template lang="pug">\n(.*)\n</template>', re.DOTALL)
-PUG_TAG = re.compile(r'^ *(\w+|(?=[.#]))(?:#([\w-]+))?[.\w-]*(?:\(((?:[^()"]|"[^"]*")*)\))?(.*)$', re.MULTILINE)
-HTML_TAG = re.compile(r'<(\w+)()((?:[^<>"]|"[^"]*")*)>([^<]*)')
+PUG_TAG = re.compile(r'^( *)(\w+|(?=[.#]))(?:#([\w-]+))?[.\w-]*(?:\(((?:[^()"]|"[^"]*")*)\))?(.*)$', re.MULTILINE)
+HTML_TAG = re.compile(r'<(/?)(\w+)()((?:[^<>"]|"[^"]*")*)>([^<]*)')
+NEVER_CLOSED = {'br', 'hr', 'img', 'input'}
 ATTRIBUTE = re.compile(r'([:@\w.-]+)(?:="([^"]*)")?')
 # v-text and x-text are both read as "text", v-bind:value and x-bind:value as ":value"
 PREFIX, SHORT = re.compile(r'^[vx]-(for$|bind:|on:)?'), {'for': 'loop', 'bind:': ':', 'on:': '@'}
@@ -30,7 +31,7 @@ const script = [...require('fs').readFileSync(process.argv[1], 'utf8').matchAll(
 const popups = [], shown = [];
 const open = (message, place) => { popups.push({ place, words: message.text ?? message, isText: typeof message !== 'string' }); shown.push(popups.at(-1).words); };
 const toast = (popup) => open(popup.message ?? popup, new Error().stack.split('\n')[2]);
-const known = { toast, b64DecodeUnicode: (text) => Buffer.from(text, 'base64').toString() };
+const known = { toast, b64DecodeUnicode: (text) => Buffer.from(text, 'base64').toString(), getHumanFriendlyTimeISO8601: (time) => time };
 Object.assign(globalThis, known, { document: { createTextNode: (text) => ({ text }) }, bulmaToast: { toast }, setInterval: () => {} });
 console.error = () => {};
 const create = () => new Function('known', script)(new Proxy(known, { get: (all, name) => all[name] ?? (() => '') }));
@@ -39,11 +40,50 @@ const make = (server, state) => {
   globalThis.restRequest = (method, body, then, path = '/api/rest') => server(path, body).then(({ data }) => then(data));
   const page = { ...(component.data?.() ?? component), ...state, $refs: {}, $api: { get: server, post: server, put: server, patch: server, delete: server } };
   for (const [name, method] of Object.entries(component.methods ?? {})) page[name] = method.bind(page);
+  page.$watch = () => Object.entries(component.watch ?? {}).forEach(([name, watcher]) => (watcher.handler ?? watcher).call(page, page[name]));
   return page;
+};
+// Makes the function of a code on the page only once
+const made = {}, code = (...text) => (made[text] ??= new Function(...text));
+// Draws a page from its tags. Gives each tag that can be seen, by its number and the entries of the lists that it is drawn for (an entry that
+// stands in a list twice counts once), and what can be clicked or changed there: the code and its names.
+const draw = (page, tags) => {
+  const drawn = new Map(), actions = new Map();
+  const read = (text, names) => code('page', 'names', `with (page) with (names) { return (${text}); }`)(page, names);
+  const visit = (from, to, names, entries) => {
+    for (let at = from, next; at < to; at = next) {
+      const { depth, loop, data, ...tag } = tags[at], place = at;
+      for (next = at + 1; next < to && tags[next].depth > depth;) next += 1;
+      const show = (more, inside = entries) => {
+        let all = more ? Object.assign(Object.create(names), more) : names;
+        if (['if', 'show'].some((name) => name in tag && !read(tag[name], all))) return;
+        if (data && place) all = (page.$data ??= {})[place] ??= Object.assign(Object.create(all), read(data, all));  // the first tag holds the page itself
+        drawn.set(`${place}:${inside}`, place);
+        const calls = tag.type === 'radio' && 'model.number' in tag ? { '@change': `${tag['model.number']} = ${tag.value}` } : {};
+        for (const [name, text] of Object.entries({ ...tag, ...calls })) {
+          if (name === 'text' || name.startsWith(':')) read(text, all);
+          if (/^@(click|change)$/.test(name) && !actions.has(text)) actions.set(text, all);
+        }
+        visit(place + 1, next, all, inside);
+      };
+      if (!loop) { show(); continue; }
+      const [, item, list] = loop.match(/^(.+?) (?:in|of) (.+)$/), each = item.replace(/^\(|\)$/g, '');
+      const name = code('entry', 'number', `const [${each}] = [entry, number]; return { ${each} };`);
+      read(list, names).forEach((entry, number, all) => show(name(entry, number), `${entries} ${all.indexOf(entry)}`));
+    }
+  };
+  visit(0, tags.length, {}, '');
+  return { drawn, actions };
+};
+const act = async (page, text, names) => {
+  const result = code('page', 'names', 'text', 'with (page) with (names) { return eval(text); }')(page, names, text);
+  await (typeof result === 'function' ? result.call(page) : result);
+  await wait();
+  page.$watch();
 };
 const wait = () => new Promise((done) => setTimeout(done));
 const methods = Object.entries(create().methods ?? create()).filter(([, method]) => typeof method === 'function').map(([name]) => name);
-new (async () => {}).constructor('make', 'shown', 'popups', 'wait', 'methods', process.argv[2])(make, shown, popups, wait, methods)
+new (async () => {}).constructor('make', 'shown', 'popups', 'wait', 'methods', 'draw', 'act', process.argv[2])(make, shown, popups, wait, methods, draw, act)
   .then((result) => console.log(JSON.stringify(result)));
 """
 
@@ -62,10 +102,14 @@ def read_page(page=PAGE):
 
 
 def read_tags(page):
-    pug = PUG.search(page)
-    for tag, name, attributes, words in (PUG_TAG if pug else HTML_TAG).findall(pug[1] if pug else page):
+    pug, depth = PUG.search(page), 0
+    for before, tag, name, attributes, words in (PUG_TAG if pug else HTML_TAG).findall(pug[1] if pug else page):
+        if before == '/':
+            depth -= 1
+            continue
         attributes = {PREFIX.sub(lambda found: SHORT.get(found[1], ''), key): html.unescape(code) for key, code in ATTRIBUTE.findall(attributes)}
-        yield tag, dict(attributes, id=name or attributes.get('id')), re.sub('{{(.*?)}}', r'${\1}', html.unescape(words).strip())
+        yield tag, dict(attributes, id=name or attributes.get('id'), depth=len(before) if pug else depth), re.sub('{{(.*?)}}', r'${\1}', html.unescape(words).strip())
+        depth += not pug and tag not in NEVER_CLOSED
 
 
 def read_choices(page):
