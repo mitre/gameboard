@@ -80,7 +80,7 @@ export default {
   methods: {
     async initGameboard() {
         try {
-            const res = await this.$api.get("/plugin/gameboard/ops");
+            const res = await this.$api.get("/api/v2/plugins/gameboard/ops");
             this.allTactics = res.data.tactics;
             this.hosts = res.data.hosts;
             this.redOps = res.data.red_ops;
@@ -112,7 +112,7 @@ export default {
         };
         if (operations.red && operations.blue) {
             try {
-                const res = await this.$api.post("/plugin/gameboard/pieces", operations);
+                const res = await this.$api.post("/api/v2/plugins/gameboard/pieces", operations);
                 render(res.data);
             } catch (error) {
                 console.error(error);
@@ -159,7 +159,7 @@ export default {
             }
         };
         try {
-            const res = await this.$api.post("/plugin/gameboard/detection", {
+            const res = await this.$api.post("/api/v2/plugins/gameboard/detection", {
                 host: this.selectedHost,
                 technique: this.selectedTechnique,
                 verify: this.detectByGuid ? 'guid' : 'pid',
@@ -232,7 +232,7 @@ export default {
             });
         };
         try {
-            const res = await this.$api.post("/plugin/gameboard/analytic", analytic);
+            const res = await this.$api.post("/api/v2/plugins/gameboard/analytic", analytic);
             handleAnalyticCallback(res.data);
         } catch (error) {
             this.showError(error, 'The analytic was not created');

@@ -10,6 +10,7 @@ import pytest
 from app.service.auth_svc import HEADER_API_KEY
 from app.utility.base_world import BaseWorld
 from plugins.gameboard.app.gameboard_svc import GameboardService
+from plugins.gameboard.hook import API
 
 from .conftest import KEYS
 from .pages import needs_node, on_page, read_page, read_tags
@@ -39,7 +40,7 @@ async def board(client, services, exercise):
     for kind in ('pid', 'guid'):
         await service.add_detection(kind, red.chain[0].id, blue.id)
     blue.chain[0].id = 'id with/other signs?'
-    answer = await client.post('/plugin/gameboard/pieces', json=dict(red=red.id, blue=blue.id))
+    answer = await client.post(f'{API}/pieces', json=dict(red=red.id, blue=blue.id))
     return dict(board=await answer.json(), steps={link.id: team for team, operation in dict(red=red, blue=blue).items() for link in operation.chain})
 
 

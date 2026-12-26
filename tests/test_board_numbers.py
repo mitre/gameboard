@@ -20,6 +20,7 @@ from app.objects.secondclass.c_executor import Executor
 from app.objects.secondclass.c_fact import Fact
 from app.objects.secondclass.c_link import Link
 from app.utility.base_world import BaseWorld
+from plugins.gameboard.hook import API
 
 from .pages import WEB_FILES, read_tags, needs_node, on_page, read_page
 
@@ -29,7 +30,7 @@ REASONS = {'True Positive': 'detected this activity', 'False Positive': 'not per
 NOTHING = '-'
 MIN_LOOPS = 11  # counted on the day this test was written; lower it only with a reason
 ONE_OF_EACH = [(min(red, 1), min(blue, 1)) for red, blue in KINDS.values()]
-PAGES = [file for file in WEB_FILES if '/plugin/gameboard/pieces' in read_page(file)]
+PAGES = [file for file in WEB_FILES if f'{API}/pieces' in read_page(file)]
 OPEN = "{ redOperation: { id: 'red' }, blueOperation: { id: 'blue' } }"
 
 # Shows the boards one after the other on the same page. Gives for each the text of every place that has a name and a computed text.
@@ -136,7 +137,7 @@ def board(client, services):
             for old in await services['data_svc'].locate('operations', dict(id=team)):
                 services['data_svc'].ram['operations'].remove(old)
             await services['data_svc'].store(operation)
-        answer = await client.post('/plugin/gameboard/pieces', json=dict(red='red', blue='blue'))
+        answer = await client.post(f'{API}/pieces', json=dict(red='red', blue='blue'))
         assert answer.status == 200
         return await answer.json()
     return ask
@@ -210,9 +211,9 @@ async def test_every_list_is_drawn_from_its_first_entry_on(client, services, boa
     ram['operations'], ram['agents'] = [], ram['agents'][:1]
     ram['abilities'] = [ability for ability in ram['abilities'] if ability.access == BaseWorld.Access.RED][:1]
     pieces, tags = [await board(processes) for processes in mixes], list(read_tags(read_page(page)))
-    operations = await (await client.get('/plugin/gameboard/ops')).json()
+    operations = await (await client.get(f'{API}/ops')).json()
     assert {len(entries) for entries in (*operations.values(), *operations['tactics'].values())} == {1}, 'the server has more than one of something'
-    boards = [{'/plugin/gameboard/ops': operations, '/plugin/gameboard/pieces': dict(answer, access=team)} for answer in pieces for team in ('red', 'blue')]
+    boards = [{f'{API}/ops': operations, f'{API}/pieces': dict(answer, access=team)} for answer in pieces for team in ('red', 'blue')]
 
     result = on_page(LISTS % json.dumps(dict(boards=boards, tags=[attributes for _, attributes, _ in tags],
                                              tactic=next(iter(operations['tactics'])), MANY=9)), page)

@@ -5,6 +5,8 @@ from plugins.gameboard.app.gameboard_svc import GameboardService
 name = 'GameBoard'
 description = 'Monitor a red-and-blue team operation'
 address = None
+# The place that Caldera has for the routes of this plugin
+API = '/api/v2/plugins/gameboard'
 # What Caldera can do with this plugin while the server runs
 live = ('on', 'off', 'reload')
 
@@ -14,11 +16,11 @@ async def enable(services):
     gameboard_svc = GameboardService(services)
     gameboard_api = GameboardApi(services)
     app = services.get('app_svc').application
-    app.router.add_route('GET', '/plugin/gameboard/ops', gameboard_api.get_ops)
-    app.router.add_route('POST', '/plugin/gameboard/pieces', gameboard_api.get_pieces)
-    app.router.add_route('POST', '/plugin/gameboard/pin', gameboard_api.update_pin)
-    app.router.add_route('POST', '/plugin/gameboard/analytic', gameboard_api.analytic)
-    app.router.add_route('POST', '/plugin/gameboard/detection', gameboard_api.verify_detection)
+    app.router.add_route('GET', f'{API}/ops', gameboard_api.get_ops)
+    app.router.add_route('POST', f'{API}/pieces', gameboard_api.get_pieces)
+    app.router.add_route('POST', f'{API}/pin', gameboard_api.update_pin)
+    app.router.add_route('POST', f'{API}/analytic', gameboard_api.analytic)
+    app.router.add_route('POST', f'{API}/detection', gameboard_api.verify_detection)
 
 
 async def expansion(services):

@@ -7,6 +7,8 @@ import re
 
 import pytest
 
+from plugins.gameboard.hook import API
+
 from .pages import WEB_FILES, needs_node, on_page, read_choices, read_page
 
 UNKNOWN = 'unknown'
@@ -56,7 +58,7 @@ FILL_IN = """
 @pytest.fixture(params=[file for file in WEB_FILES if read_choices(read_page(file))])
 async def ways(request, client, exercise):
     """Every way to fill in a page of the plugin, with a text typed that is a right entry for each kind of detection."""
-    operations = await (await client.get('/plugin/gameboard/ops')).json()
+    operations = await (await client.get(f'{API}/ops')).json()
     return on_page(FILL_IN % json.dumps(dict(choices=read_choices(read_page(request.param)), operations=operations, UNKNOWN=UNKNOWN,
                                              typed=dict(detectionID=str(exercise.pid)))), request.param)
 

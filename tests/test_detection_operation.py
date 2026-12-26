@@ -8,6 +8,7 @@ from app.objects.c_adversary import Adversary, DEFAULT_OBJECTIVE_ID
 from app.objects.c_objective import Objective
 from app.utility.base_world import BaseWorld
 from plugins.gameboard.app.gameboard_svc import GameboardService
+from plugins.gameboard.hook import API
 
 
 async def _create_operation(services):
@@ -45,7 +46,7 @@ def _kinds():
 
 
 async def _look_for(client, host, technique, kind, text):
-    answer = await client.post('/plugin/gameboard/detection', json=dict(host=host, technique=technique, verify=kind, info=text, blueOpId='blue-id'))
+    answer = await client.post(f'{API}/detection', json=dict(host=host, technique=technique, verify=kind, info=text, blueOpId='blue-id'))
     assert answer.status == 200
     return (await answer.json())['verified']
 
