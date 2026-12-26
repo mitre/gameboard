@@ -65,19 +65,18 @@ class GameboardApi(BaseService):
 
     async def update_pin(self, request):
         data = await request.json()
-        try:
-            link_id, is_child_pid, pid = str(data['link_id']), data['is_child_pid'], int(data['updated_pin'])
-        except (KeyError, TypeError, ValueError, OverflowError):  # the last one for infinity
-            return web.json_response(dict(error='It needs link_id, is_child_pid and a number as updated_pin.'), status=400)
-        link = await self.app_svc.find_link(link_id)
+        link = await self.app_svc.find_link(str(data.get('link_id')))
         if not link:
             return web.json_response(dict(error='There is no step with this link_id.'), status=404)
+        host, is_child_pid = data.get('host'), data.get('is_child_pid')
+        if is_child_pid and not host:
+            return web.json_response(dict(message='Host not selected', multiple_links=False))
+        try:
+            pid = int(data['updated_pin'])
+        except (KeyError, TypeError, ValueError, OverflowError):  # the last one for infinity
+            return web.json_response(dict(error='It needs a number as updated_pin.'), status=400)
 
         if is_child_pid:
-            host = data.get('host')
-            if not host:
-                return web.json_response(dict(message='Host not selected', multiple_links=False))
-
             matches = await self._match_child_process(pid, host)
             if len(matches) == 1:
                 link.pin = matches[0]

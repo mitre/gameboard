@@ -52,6 +52,12 @@ async def test_every_route_needs_a_login(routes, client):
                 assert answer.status == 401, (method, path)
 
 
+async def test_a_pin_from_a_child_process_needs_a_host(client):
+    known, _ = REQUESTS['POST', f'{API}/pin']
+    async with client.post(f'{API}/pin', json=dict(known, is_child_pid=True)) as answer:
+        assert (answer.status, await answer.json()) == (200, dict(message='Host not selected', multiple_links=False))
+
+
 async def test_a_request_that_cannot_be_read_is_refused(routes, client):
     """Such as a body that is no JSON, or JSON without fields. A route may also have an answer for a request without the fields that it knows."""
     posts = [path for method, path in routes if method != 'GET']
@@ -71,6 +77,7 @@ async def test_a_request_that_cannot_be_read_is_refused(routes, client):
 
 @pytest.mark.parametrize('fields, status', [
     (dict(link_id='unknown'), 404),
+    (dict(is_child_pid=True, host='first', updated_pin='abc'), 400),
     (dict(updated_pin='abc'), 400),
     (dict(updated_pin=None), 400),
     (dict(updated_pin=float('inf')), 400),
