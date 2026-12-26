@@ -12,9 +12,9 @@ PLUGIN_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 PAGE = os.path.join('gui', 'views', 'gameboard.vue')
 WEB_FILES = sorted(os.path.relpath(os.path.join(folder, name), PLUGIN_DIR) for part in ('gui', 'templates', 'static')
                    for folder, _, names in os.walk(os.path.join(PLUGIN_DIR, part)) for name in names if name.endswith(('.vue', '.html', '.js')))
-# A tag with its id, its attributes and the text behind it. A page that is made for Vue is written in pug.
+# A tag with its id, its attributes and the text behind it. A page that is made for Vue is written in pug, where a div needs no name.
 PUG = re.compile(r'<template lang="pug">\n(.*)\n</template>', re.DOTALL)
-PUG_TAG = re.compile(r'^ *(\w+)(?:#([\w-]+))?[.\w-]*(?:\(((?:[^()"]|"[^"]*")*)\))?(.*)$', re.MULTILINE)
+PUG_TAG = re.compile(r'^ *(\w+|(?=[.#]))(?:#([\w-]+))?[.\w-]*(?:\(((?:[^()"]|"[^"]*")*)\))?(.*)$', re.MULTILINE)
 HTML_TAG = re.compile(r'<(\w+)()((?:[^<>"]|"[^"]*")*)>([^<]*)')
 ATTRIBUTE = re.compile(r'([:@\w.-]+)(?:="([^"]*)")?')
 # v-text and x-text are both read as "text", v-bind:value and x-bind:value as ":value"
@@ -61,7 +61,7 @@ def read_page(page=PAGE):
         return f.read()
 
 
-def _read_tags(page):
+def read_tags(page):
     pug = PUG.search(page)
     for tag, name, attributes, words in (PUG_TAG if pug else HTML_TAG).findall(pug[1] if pug else page):
         attributes = {PREFIX.sub(lambda found: SHORT.get(found[1], ''), key): html.unescape(code) for key, code in ATTRIBUTE.findall(attributes)}
@@ -71,7 +71,7 @@ def _read_tags(page):
 def read_choices(page):
     """The selects and the radio buttons of a page: what a choice sets and calls, and the code for what each option sends and shows."""
     choices, loop, convert = {}, None, '' if PUG.search(page) else 'String'  # only Vue keeps a value that is no text
-    for tag, attributes, words in _read_tags(page):
+    for tag, attributes, words in read_tags(page):
         kind = attributes.get('type', tag)
         loop = attributes.get('loop') or (loop if kind in ('template', 'option') else None)
         sets = attributes.get('model') or attributes.get('model.number')

@@ -44,9 +44,9 @@ export default {
             content: null,
         },
         stats: {
-            true_pos: 0,
-            false_pos: 0,
-            false_neg: 0,
+            true_pos: '-',
+            false_pos: '-',
+            false_neg: '-',
         },
         tactics: [],
         techniques: [],
@@ -97,16 +97,14 @@ export default {
             this.redOperation.points = data.points[0];
             this.blueOperation.points = data.points[1];
             this.access = data.access;
-            if (data.exchanges.length > 1) {
-                this.dataExchanges = data.exchanges;
-                this.exchanges.red = [];
-                this.exchanges.blue = [];
-                data.exchanges.forEach(([_, e]) => {
-                    if (e.red) this.exchanges.red = this.exchanges.red.concat(e.red);
-                    if (e.blue) this.exchanges.blue = this.exchanges.blue.concat(e.blue);
-                });
-                this.updateStats(this.exchanges);
-            }
+            this.dataExchanges = data.exchanges;
+            this.exchanges.red = [];
+            this.exchanges.blue = [];
+            data.exchanges.forEach(([_, e]) => {
+                if (e.red) this.exchanges.red = this.exchanges.red.concat(e.red);
+                if (e.blue) this.exchanges.blue = this.exchanges.blue.concat(e.blue);
+            });
+            this.updateStats(data.exchanges);
         };
         if (this.redOperation.id && this.blueOperation.id) {
             try {
@@ -179,9 +177,9 @@ export default {
             blue: []
         };
         this.stats = {
-            true_pos: 0,
-            false_pos: 0,
-            false_neg: 0,
+            true_pos: '-',
+            false_pos: '-',
+            false_neg: '-',
         };
     },
     async getOutput(linkID) {
@@ -206,20 +204,22 @@ export default {
         this.modal.isOpen = true;
     },
     updateStats(exchanges) {
-        let T_P = 0;
-        let F_P = 0;
-        let F_N = 0;
-        if (exchanges.red.length === 0) {
-            F_P += exchanges.blue.length;
-        } else if (exchanges.blue.length === 0) {
-            F_N += exchanges.red.length;
-        } else {
-            T_P += exchanges.blue.length;
-        }
-        let total = T_P + F_P + F_N;
-        this.stats.true_pos = Math.round((T_P / total) * 100);
-        this.stats.false_pos = Math.round((F_P / total) * 100);
-        this.stats.false_neg = Math.round((F_N / total) * 100);
+        // Counts each process once. A step of the blue team has an id. An entry without one only holds the points that blue lost
+        const counts = { true_pos: 0, false_pos: 0, false_neg: 0 };
+        exchanges.forEach(([_, { red, blue }]) => {
+            if (red.length === 0) counts.false_pos += 1;
+            else if (blue.some((step) => step.id)) counts.true_pos += 1;
+            else counts.false_neg += 1;
+        });
+        // Rounds the running sum, not each share, so that the three always add up to 100. Without a process they stay "-"
+        let counted = 0;
+        let shown = 0;
+        Object.entries(counts).forEach(([name, count]) => {
+            counted += count;
+            const share = Math.round((counted / exchanges.length) * 100) - shown;
+            shown += share;
+            if (exchanges.length > 0) this.stats[name] = `${share}%`;
+        });
     },
     async createAnalytic(analytic) {
         const handleAnalyticCallback = (data) => {
@@ -345,13 +345,13 @@ div#gameboardPage
                         tbody
                         tr
                             th T
-                            td.is-blue-team.has-background-black(title="True Positive", v-text="stats.true_pos + '%'")
+                            td.is-blue-team.has-background-black(title="True Positive", v-text="stats.true_pos")
                             td.is-blue-team.has-background-black(title="True Negative") 0%
                             th T
                         tr
                             th F
-                            td.is-red-team.has-background-black(title="False Positive", v-text="stats.false_pos + '%'")
-                            td.is-red-team.has-background-black(title="False Negative", v-text="stats.false_neg + '%'")
+                            td.is-red-team.has-background-black(title="False Positive", v-text="stats.false_pos")
+                            td.is-red-team.has-background-black(title="False Negative", v-text="stats.false_neg")
                             th F
                     div
                         button.button.is-primary.is-small(@click="openModal('Analytic')")
