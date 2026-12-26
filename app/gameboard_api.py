@@ -50,7 +50,7 @@ class GameboardApi(BaseService):
         return web.json_response(dict(red_ops=red_ops, blue_ops=blue_ops, hosts=hosts, tactics=tactics))
 
     async def get_pieces(self, request):
-        data = dict(await request.json())
+        data = await request.json()
         red_op = await self.data_svc.locate('operations', dict(id=data.get(self.RED_TEAM)))
         blue_op = await self.data_svc.locate('operations', dict(id=data.get(self.BLUE_TEAM)))
         access = await self.auth_svc.get_permissions(request)
@@ -64,15 +64,21 @@ class GameboardApi(BaseService):
         return web.json_response(response)
 
     async def update_pin(self, request):
-        data = dict(await request.json())
-        link = await self.app_svc.find_link(str(data['link_id']))
+        data = await request.json()
+        try:
+            link_id, is_child_pid, pid = str(data['link_id']), data['is_child_pid'], int(data['updated_pin'])
+        except (KeyError, TypeError, ValueError, OverflowError):  # the last one for infinity
+            return web.json_response(dict(error='It needs link_id, is_child_pid and a number as updated_pin.'), status=400)
+        link = await self.app_svc.find_link(link_id)
+        if not link:
+            return web.json_response(dict(error='There is no step with this link_id.'), status=404)
 
-        if data['is_child_pid']:
+        if is_child_pid:
             host = data.get('host')
             if not host:
                 return web.json_response(dict(message='Host not selected', multiple_links=False))
 
-            matches = await self._match_child_process(int(data['updated_pin']), host)
+            matches = await self._match_child_process(pid, host)
             if len(matches) == 1:
                 link.pin = matches[0]
                 return web.json_response(dict(message='Pinned to parent PID: {}'.format(link.pin),
@@ -85,12 +91,12 @@ class GameboardApi(BaseService):
                 return web.json_response(dict(message='Child PID not matched to any parent PIDs', multiple_links=False))
 
         else:
-            link.pin = int(data['updated_pin'])
+            link.pin = pid
             return web.json_response(dict(message='Pinned to PID: {}'.format(data['updated_pin']),
                                           multiple_links=False))
 
     async def verify_detection(self, request):
-        data = dict(await request.json())
+        data = await request.json()
         host = data.get('host')
         technique_id = data.get('technique')
         verify_type = data.get('verify')
@@ -105,7 +111,7 @@ class GameboardApi(BaseService):
         return web.json_response(dict(verified=verified, red_operation=red_op, blue_operation=blue_op, message=msg))
 
     async def analytic(self, request):
-        data = dict(await request.json())
+        data = await request.json()
         if not data.get('name') or not data.get('query'):
             return web.json_response(dict(error='It needs a name and a query.'), status=400)
         try:

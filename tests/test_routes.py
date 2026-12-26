@@ -1,0 +1,83 @@
+"""Each route of the plugin on the server of Caldera: its answer, and what it says without a login and to a request that it cannot read.
+
+The routes come from the server, so a new one is asked too.
+
+Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
+"""
+import pytest
+
+from app.objects.c_ability import Ability
+from app.service.auth_svc import HEADER_API_KEY
+from plugins.gameboard.hook import API
+
+from .conftest import NAME
+
+OPERATIONS = dict(red='red-id', blue='blue-id')
+# A request that each route can answer, and a name from the answer
+REQUESTS = {
+    ('GET', f'{API}/ops'): (None, 'red_ops'),
+    ('POST', f'{API}/pieces'): (OPERATIONS, 'exchanges'),
+    ('POST', f'{API}/pin'): (dict(link_id='T1033 on first', is_child_pid=False, updated_pin='1'), 'multiple_links'),
+    ('POST', f'{API}/analytic'): (dict(name='mine', query='user:*'), None),
+    ('POST', f'{API}/detection'): (dict(host='first', technique='T1033', verify='pid', info='4711'), 'verified'),
+}
+NOT_FIELDS = [[1], 'text', ['ab'], 5, None, True]
+
+
+@pytest.fixture
+def routes(client, services):
+    """The routes that the server has while the plugin is on."""
+    return {(route.method, route.resource.canonical) for route in services['app_svc'].plugin_routes}
+
+
+def test_every_route_is_below_the_name_of_the_plugin(routes):
+    assert routes == REQUESTS.keys()
+    assert {path for _, path in routes if not path.startswith(f'/api/v2/plugins/{NAME}/')} == set()
+
+
+@pytest.mark.parametrize('method, path', REQUESTS)
+async def test_answer(services, client, method, path):
+    await services['data_svc'].store(Ability(ability_id='bf565e6a-0037-4aa4-852f-1afa222c76db'))  # an analytic is made from it
+    fields, name = REQUESTS[method, path]
+
+    async with client.request(method, path, json=fields) as answer:
+        assert (answer.status, answer.content_type) == (200, 'application/json')
+        assert name in await answer.json() if name else await answer.json() == 'success'
+
+
+async def test_every_route_needs_a_login(routes, client):
+    for method, path in routes:
+        for key in ('', 'wrong'):
+            async with client.request(method, path, headers={HEADER_API_KEY: key}, json={}, allow_redirects=False) as answer:
+                assert answer.status == 401, (method, path)
+
+
+async def test_a_request_that_cannot_be_read_is_refused(routes, client):
+    """Such as a body that is no JSON, or JSON without fields. A route may also have an answer for a request without the fields that it knows."""
+    posts = [path for method, path in routes if method != 'GET']
+    for path in posts:
+        for body in ('{', '', b'\xff{}'):
+            async with client.post(path, data=body, headers={'Content-Type': 'application/json'}) as answer:
+                assert answer.status == 400, (path, body)
+        for fields in NOT_FIELDS:
+            async with client.post(path, json=fields) as answer:
+                assert answer.status == 400, (path, fields)
+        for fields in ({}, dict(unknown=1)):
+            async with client.post(path, json=fields) as answer:
+                assert answer.status < 500, (path, fields)
+
+    assert len(posts) >= 4
+
+
+@pytest.mark.parametrize('fields, status', [
+    (dict(link_id='unknown'), 404),
+    (dict(updated_pin='abc'), 400),
+    (dict(updated_pin=None), 400),
+    (dict(updated_pin=float('inf')), 400),
+])
+async def test_a_pin_needs_a_step_and_a_number(client, exercise, services, fields, status):
+    known, _ = REQUESTS['POST', f'{API}/pin']
+    async with client.post(f'{API}/pin', json=dict(known, **fields)) as answer:
+        assert answer.status == status and (await answer.json())['error']
+    [operation] = await services['data_svc'].locate('operations', dict(id='red-id'))
+    assert {link.pin for link in operation.chain} == {0}
