@@ -1,8 +1,8 @@
 """Every address that the plugin names is one of the API that Caldera has now, and is there.
 
 The addresses come from the files of the plugin: each text in quotes that starts with a slash, in a page also the start of a longer one,
-and in every other text what looks like one. Of a part that is filled in while the plugin runs, any value will do. An address that is put
-together from pieces is not seen, so a request of the page has to name it as one text.
+and in every other text what looks like one. The server in front of an address does not count, and of a part that is filled in while the
+plugin runs, any value will do. An address that is put together from pieces is not seen, so a request of the page has to name it as one text.
 
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
@@ -25,12 +25,14 @@ PYTHON_FILES = [file for file in sorted(PLUGIN.rglob('*.py')) if 'tests' not in 
 TEXT_FILES = [file for ending in ('md', 'yml') for file in sorted(PLUGIN.rglob(f'*.{ending}'))]
 IN_PAGE = re.compile(r"""(?:\$api\.(\w+)\(\s*)?(["'`])(/[\w$][^"'`\s]*)""")
 IN_TEXT = re.compile(r'(?<![\w.:/])/(?:api|plugins?|file)/[^\s"\'`)<>]*')  # a word with a slash in front can be a path of a computer
+# What names the server in front of an address: a host with its port, this computer, or a part that is filled in
+ORIGIN = re.compile(r'https?://(?:[^/\s"\'`]+:\d+|localhost|127\.0\.0\.1|0\.0\.0\.0)|\$\{[^{}]*\borigin\b[^{}]*\}|\$(?:\w+|\{[^{}]*\})(?=/(?:api|plugin)/)')
 REQUEST = re.compile(r'\$api\.\w+\(')
 FILLED_IN = re.compile(r'\$?\{[^{}]*\}')
 
 
 def _addresses_of_page(name, text):
-    return [Address(name, (method or '').upper(), path) for method, _, path in IN_PAGE.findall(text)]
+    return [Address(name, (method or '').upper(), path) for method, _, path in IN_PAGE.findall(ORIGIN.sub('', text))]
 
 
 def _addresses_of_code(name, text):
@@ -50,7 +52,7 @@ def _addresses_of_code(name, text):
 
 
 def _addresses_of_text(name, text):
-    return [Address(name, '', path) for path in IN_TEXT.findall(text)]
+    return [Address(name, '', path.rstrip('.,;:')) for path in IN_TEXT.findall(ORIGIN.sub('', text))]
 
 
 def _all_addresses():
@@ -98,11 +100,17 @@ def test_every_request_of_a_page_names_its_address():
     (_addresses_of_page, "fetch('/api' + '/rest')"),
     (_addresses_of_page, 'img(src="/gameboard/img/a.png")'),
     (_addresses_of_code, "app.router.add_route('GET', '/plugin/gameboard/ops', api.get_ops)"),
+    (_addresses_of_page, 'window.open(`${window.location.origin}/plugin/gameboard/gui`)'),
+    (_addresses_of_page, 'this.$api.get(`${this.server}/api/rest`)'),
     (_addresses_of_code, "address = f'/plugin/{name}/gui'"),
+    (_addresses_of_code, "answer = get('http://127.0.0.1:8888/api/rest')"),
     (_addresses_of_code, "path = f'{API}/op'"),
     (_addresses_of_code, 'def get_ops():\n    """GET /plugin/gameboard/ops"""'),
     (_addresses_of_code, 'go()  # asks /api/rest'),
     (_addresses_of_text, 'Send a POST to `/api/rest`.'),
+    (_addresses_of_text, 'Open http://localhost:8888/plugin/gameboard/gui.'),
+    (_addresses_of_text, 'curl -H "KEY: $KEY" $SERVER/plugin/gameboard/gui'),
+    (_addresses_of_text, 'curl https://<server>:8443/api/rest'),
     (_addresses_of_text, 'url: http://localhost:8888/x\npath: /plugin/gameboard/ops'),
 ])
 async def test_an_address_that_is_not_there_is_found(client, read, text):
@@ -113,9 +121,11 @@ async def test_an_address_that_is_not_there_is_found(client, read, text):
     (_addresses_of_page, 'this.$api.get("/api/v2/plugins/gameboard/ops")', 1),
     (_addresses_of_page, 'this.$api.get(`/api/v2/operations/${encodeURIComponent(id)}/links/${link}/result`)', 1),
     (_addresses_of_page, 'this.$api.get("/api/v2/agents?include=paw")', 1),
+    (_addresses_of_page, 'fetch(`${window.location.origin}/api/v2/health`)', 1),
     (_addresses_of_page, 'Math.floor(points / 10) + "a / b" // no address', 0),
     (_addresses_of_code, "path = f'{API}/ops'", 1),
     (_addresses_of_text, 'Ask `/api/v2/health`. Commands stand in /etc/hosts.', 1),
+    (_addresses_of_text, 'Ask http://localhost:8888/api/v2/health. More on https://caldera.example/plugins/ and in ~/caldera/plugins/README.md.', 1),
 ])
 async def test_an_address_that_is_there_is_accepted(client, read, text, count):
     addresses = read('file', text)
