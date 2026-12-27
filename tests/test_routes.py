@@ -6,8 +6,10 @@ Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
 import pickle
 from functools import reduce
+from unittest.mock import AsyncMock
 
 import pytest
+from aiohttp import web
 
 from app.objects.c_ability import Ability
 from app.objects.secondclass.c_executor import Executor
@@ -21,9 +23,9 @@ OPERATIONS = dict(red='red-id', blue='blue-id')
 REQUESTS = {
     ('GET', f'{API}/ops'): (None, 'red_ops'),
     ('POST', f'{API}/pieces'): (OPERATIONS, 'exchanges'),
-    ('POST', f'{API}/pin'): (dict(link_id='T1033 on first', is_child_pid=False, updated_pin='1'), 'multiple_links'),
+    ('POST', f'{API}/pin'): (dict(link_id='T1033 on first', host='first', is_child_pid=False, updated_pin='1'), 'multiple_links'),
     ('POST', f'{API}/analytic'): (dict(name='mine', query='user:*'), None),
-    ('POST', f'{API}/detection'): (dict(host='first', technique='T1033', verify='pid', info='4711'), 'verified'),
+    ('POST', f'{API}/detection'): (dict(host='first', technique='T1033', verify='pid', info='4711', blueOpId='blue-id'), 'verified'),
 }
 NOT_FIELDS = [[1], 'text', ['ab'], 5, None, True]
 MARK = 'mark of a value'
@@ -49,13 +51,32 @@ async def reference(services):
     await services['data_svc'].store(Ability(ability_id='bf565e6a-0037-4aa4-852f-1afa222c76db', executors=[executor]))
 
 
+class Body(dict):
+    """What somebody has sent. Remembers which fields the server looks for."""
+    def __init__(self, fields):
+        super().__init__(fields)
+        self.read = set()
+
+    def get(self, name, default=None):
+        self.read.add(name)
+        return super().get(name, default)
+
+    def __getitem__(self, name):
+        self.read.add(name)
+        return super().__getitem__(name)
+
+
 @pytest.mark.parametrize('method, path', REQUESTS)
-async def test_answer(reference, client, method, path):
+async def test_answer(reference, client, monkeypatch, method, path):
+    """REQUESTS has every field that the route reads, so that the tests below try each of them."""
     fields, name = REQUESTS[method, path]
+    body = Body(fields or {})
+    monkeypatch.setattr(web.Request, 'json', AsyncMock(return_value=body))
 
     async with client.request(method, path, json=fields) as answer:
         assert (answer.status, answer.content_type) == (200, 'application/json')
         assert name in await answer.json() if name else await answer.json() == 'success'
+    assert body.read == body.keys()
 
 
 async def test_every_route_needs_a_login(routes, client):
@@ -67,7 +88,7 @@ async def test_every_route_needs_a_login(routes, client):
 
 async def test_a_pin_from_a_child_process_needs_a_host(client):
     known, _ = REQUESTS['POST', f'{API}/pin']
-    async with client.post(f'{API}/pin', json=dict(known, is_child_pid=True)) as answer:
+    async with client.post(f'{API}/pin', json=dict(known, is_child_pid=True, host='')) as answer:
         assert (answer.status, await answer.json()) == (200, dict(message='Host not selected', multiple_links=False))
 
 
@@ -101,6 +122,15 @@ async def test_a_pin_needs_a_step_and_a_number(client, exercise, services, field
         assert answer.status == status and (await answer.json())['error']
     [operation] = await services['data_svc'].locate('operations', dict(id='red-id'))
     assert {link.pin for link in operation.chain} == {0}
+
+
+async def test_a_detection_needs_an_operation_that_exists(client, exercise, services):
+    """Somebody can delete the one that blue has chosen. Then nothing is added anywhere, and the answer says why."""
+    known, _ = REQUESTS['POST', f'{API}/detection']
+    before = pickle.dumps(services['data_svc'].ram)
+    async with client.post(f'{API}/detection', json=dict(known, blueOpId='deleted')) as answer:
+        assert answer.status == 404 and (await answer.json())['error']
+    assert pickle.dumps(services['data_svc'].ram) == before
 
 
 def _is_kept(services):

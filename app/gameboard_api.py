@@ -100,13 +100,16 @@ class GameboardApi(BaseService):
         technique_id = data.get('technique')
         verify_type = data.get('verify')
         verify_info = data.get('info')
+        blue_op_id = data.get('blueOpId')
+        if blue_op_id and not await self.data_svc.locate('operations', match=dict(id=blue_op_id)):
+            return web.json_response(dict(error='There is no operation with this blueOpId.'), status=404)
         red_op = None
         blue_op = None
         msg = None
         verified = await self.gameboard_svc.does_verify_info_match_any_run_link(host, technique_id, verify_type,
                                                                                 verify_info)
         if verified:
-            red_op, blue_op, msg = await self.gameboard_svc.add_detection(verify_type, verified, data.get('blueOpId'))
+            red_op, blue_op, msg = await self.gameboard_svc.add_detection(verify_type, verified, blue_op_id)
         return web.json_response(dict(verified=verified, red_operation=red_op, blue_operation=blue_op, message=msg))
 
     async def analytic(self, request):
