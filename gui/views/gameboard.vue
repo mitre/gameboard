@@ -344,122 +344,100 @@ div(ref="gameboardHeader")
         | shut down a red-team adversary.
     hr
 div#gameboardPage
-    table.table.points-table.is-fullwidth
-        thead
-            tr
-            th(colspan="2")
-                .is-flex.is-flex-direction-column.is-align-items-flex-end
-                    .is-flex.is-flex-direction-column.is-align-items-center
-                        .is-flex.is-flex-direction-row.is-align-items-center.pb-2
-                            div
-                                em.fas.fa-user.pr-3.is-red-team.is-size-2(alt="Red team")
-                            .is-flex.is-flex-direction-row.is-size-1
-                                div(v-text="redOperation.points < 0 ? '-' : ''")
-                                .points-card.has-background-black-ter.mr-2.py-1.px-2(alt="Red team points", v-text="Math.floor(Math.abs(redOperation.points / 10))")
-                                .points-card.has-background-black-ter.py-1.px-2(alt="Red team points", v-text="Math.abs(redOperation.points % 10)")
-                        label.mb-1.is-size-7(for="red-op-select") Operation
-                        .select.is-small
-                            select#red-op-select(v-model="redOperation.id", @change="getGameboardData")
-                                option(value="") Select a red op
-                                template(v-for="op in redOps", :key="op.id")
-                                    option(:value="op.id", v-text="op.name + ' - ' + op.start")
-                        label.is-size-7.mt-2(for="red-op-select", v-show="redOperation.state", :class="{'has-text-success': redOperation.state === 'running', 'has-text-warning': redOperation.state !== 'running'}", v-text="'is ' + redOperation.state")
-            td(colspan="3")
-                .is-flex.is-flex-direction-column.is-align-items-center
-                    table.table.stats-table.my-5
-                        thead
-                        tr
-                            th
-                            th
-                                span +
-                            th
-                                span -
-                            th
-                        tbody
-                        tr
-                            th T
-                            td.is-blue-team.has-background-black(title="True Positive", v-text="stats.true_pos")
-                            td.is-blue-team.has-background-black(title="True Negative") 0%
-                            th T
-                        tr
-                            th F
-                            td.is-red-team.has-background-black(title="False Positive", v-text="stats.false_pos")
-                            td.is-red-team.has-background-black(title="False Negative", v-text="stats.false_neg")
-                            th F
-                    div
-                        button.button.is-primary.is-small(@click="openModal('Analytic')")
-                            em.fas.fa-pencil-alt.pr-1 Custom Analytic
-            th(colspan="2")
-                .is-flex.is-flex-direction-column.is-align-items-flex-start
-                    .is-flex.is-flex-direction-column.is-align-items-center
-                        .is-flex.is-flex-direction-column.is-align-items-center.pb-2
-                            .is-flex.is-flex-direction-row.is-size-1
-                                div(v-text="blueOperation.points < 0 ? '-' : ''")
-                                .points-card.has-background-black-ter.mr-2.py-1.px-2(alt="Blue team points", v-text="Math.floor(Math.abs(blueOperation.points) / 10)")
-                                .points-card.has-background-black-ter.py-1.px-2(alt="Blue team points", v-text="Math.abs(blueOperation.points % 10)")
-                            label.mb-1.is-size-7(for="blue-op-select") Operation
-                            .select.is-small
-                                select#blue-op-select(v-model="blueOperation.id", @change="getGameboardData")
-                                    option(value="") Select a blue op
-                                    template(v-for="op in blueOps", :key="op.id")
-                                        option(:value="op.id", v-text="op.name + ' - ' + op.start")
-                            label.is-size-7.mt-2(for="blue-op-select", v-show="blueOperation.state", :class="{'has-text-success': blueOperation.state === 'running', 'has-text-warning': blueOperation.state !== 'running'}", v-text="'is ' + blueOperation.state")
-                            template(v-if="exchanges.blue.length > 0")
-                                div
-                                    button.button.is-primary.is-blue-team.is-small.mt-3(@click="openModal('Add External Detection')")
-                                        em.fas.fa-plus.pr-1 External Detection
-            template(v-if="exchanges.blue.length < 1 && exchanges.red.length < 1")
+    .board-row.is-head
+        .board-side.is-red-side
+            .board-team
+                .board-score
+                    font-awesome-icon.is-red-team(icon="fas fa-user" title="Red team")
+                    span(v-text="redOperation.points < 0 ? '-' : ''")
+                    .points-card.has-background-black-ter(title="Red team points", v-text="Math.floor(Math.abs(redOperation.points / 10))")
+                    .points-card.has-background-black-ter(title="Red team points", v-text="Math.abs(redOperation.points % 10)")
+                label.mb-1.is-size-7(for="red-op-select") Operation
+                .select.is-small
+                    select#red-op-select(v-model="redOperation.id", @change="getGameboardData")
+                        option(value="") Select a red op
+                        template(v-for="op in redOps", :key="op.id")
+                            option(:value="op.id", v-text="op.name + ' - ' + op.start")
+                label.is-size-7.mt-2(for="red-op-select", v-show="redOperation.state", :class="{'has-text-success': redOperation.state === 'running', 'has-text-warning': redOperation.state !== 'running'}", v-text="'is ' + redOperation.state")
+        .board-middle.has-text-centered
+            table.table.stats-table.mb-5
                 tbody
-                tr
-                    td.is-italic.has-text-centered(colspan="7") No exchanges to show.
-            template(v-if="redOperation.id.length > 0 && blueOperation.id.length > 0 && exchanges.red && exchanges.blue")
-                tbody
-                template(v-for="(exchange, index) in dataExchanges", :key="'exchange-' + index")
-                    tr.m-2
-                        td(colspan="2")
-                            div(v-show="exchange[1].red.length > 0", class="is-flex is-align-items-flex-end is-flex-direction-column")
-                            template(v-for="redOp in exchange[1].red")
-                                div.p-2.card.has-red-line.my-2.has-text-centered(@click="openModal('Facts', redOp, shownOperations.red)", :class="{'is-red-team': access === 'red', 'has-background-black-ter': access !== 'red'}")
-                                    button.facts-link.has-text-white(v-text="redOp.ability.name")
-                                    template(v-if="access === 'red'")
-                                        div.is-flex.is-flex-direction-column.align-center
-                                            span(v-text="getHumanFriendlyTimeISO8601(redOp.finish)")
-                                            span.is-italic(v-text="redOp.paw")
-                                    template(v-if="access === 'blue'")
-                                        span.is-italic(v-text="redOp.ability.technique_id")
-                                    span.facts-star(v-show="access === 'red' && redOp.facts.length > 0")
-                                        em.fas.fa-star
-                        td.is-size-2.is-red-team.is-flex.is-justify-content-flex-end(colspan="1")
-                            template(v-for="redOp in exchange[1].red")
-                                div.is-red-team.points-container.p-2.mt-4.mb-5
-                                    span.points-text(v-text="redOp.points.value >= 0 ? '+' + redOp.points.value : redOp.points.value")
-                        td.process-column(colspan="1")
-                            template(v-if="exchange[1].red.length > 0 && exchange[1].blue.length > 0")
-                                div.has-background-black-ter.points-card.has-text-centered.px-5.py-3(title="Process ID")
-                                    p.mb-0.is-size-7.has-background-black-ter pid
-                                    p.is-italic.is-size-6.has-background-black-ter(v-text="exchange[0]")
-                        td.is-size-2.is-blue-team(colspan="1")
-                            template(v-for="blueOp in exchange[1].blue")
-                                div.is-blue-team.points-container.p-2.mt-4.mb-5
-                                    span.points-text(v-text="blueOp.points.value >= 0 ? '+' + blueOp.points.value : blueOp.points.value")
-                        td(colspan="2")
-                            template(v-if="exchange[1].blue.length > 0 && exchange[1].blue[0].finish")
-                                div.is-flex.is-justify-content-flex-start.is-flex-direction-column
-                                template(v-for="blueOp in exchange[1].blue")
-                                    div.p-2.my-2.card.has-blue-line.has-text-centered(role="button" tabindex="0" @click="openModal('Facts', blueOp, shownOperations.blue)" @keydown.enter.prevent="openModal('Facts', blueOp, shownOperations.blue)" @keydown.space.prevent="openModal('Facts', blueOp, shownOperations.blue)", :class="{'is-blue-team': access === 'blue', 'has-background-black-ter': access !== 'blue'}")
-                                        template(v-if="access === 'red'")
-                                            span.is-italic(v-text="blueOp.ability && blueOp.ability.name ? blueOp.ability.name : 'Click for more details.'")
-                                        template(v-if="access === 'blue'")
-                                            div.is-flex.is-flex-direction-column.is-align-items-center
-                                                span.is-italic(v-text="blueOp.ability && blueOp.ability.name ? blueOp.ability.name : 'Click for more details.'")
-                                                span(v-text="blueOp.finish ? getHumanFriendlyTimeISO8601(blueOp?.finish) : ''")
-                                                span.is-italic(v-text="blueOp?.paw")
-                                        span.facts-star(v-show="access === 'blue' && blueOp?.facts?.length > 0")
-                                            em.fas.fa-star
+                    tr
+                        th
+                        th +
+                        th -
+                        th
+                    tr
+                        th T
+                        td.is-blue-team.has-background-black(title="True Positive", v-text="stats.true_pos")
+                        td.is-blue-team.has-background-black(title="True Negative") 0%
+                        th T
+                    tr
+                        th F
+                        td.is-red-team.has-background-black(title="False Positive", v-text="stats.false_pos")
+                        td.is-red-team.has-background-black(title="False Negative", v-text="stats.false_neg")
+                        th F
+            button.button.is-primary.is-small(@click="openModal('Analytic')")
+                span.icon.is-small
+                    font-awesome-icon(icon="fas fa-pencil-alt")
+                span Custom Analytic
+        .board-side.is-blue-side
+            .board-team
+                .board-score
+                    font-awesome-icon.is-blue-team(icon="fas fa-user" title="Blue team")
+                    span(v-text="blueOperation.points < 0 ? '-' : ''")
+                    .points-card.has-background-black-ter(title="Blue team points", v-text="Math.floor(Math.abs(blueOperation.points) / 10)")
+                    .points-card.has-background-black-ter(title="Blue team points", v-text="Math.abs(blueOperation.points % 10)")
+                label.mb-1.is-size-7(for="blue-op-select") Operation
+                .select.is-small
+                    select#blue-op-select(v-model="blueOperation.id", @change="getGameboardData")
+                        option(value="") Select a blue op
+                        template(v-for="op in blueOps", :key="op.id")
+                            option(:value="op.id", v-text="op.name + ' - ' + op.start")
+                label.is-size-7.mt-2(for="blue-op-select", v-show="blueOperation.state", :class="{'has-text-success': blueOperation.state === 'running', 'has-text-warning': blueOperation.state !== 'running'}", v-text="'is ' + blueOperation.state")
+                template(v-if="exchanges.blue.length > 0")
+                    button.button.is-primary.is-blue-team.is-small.mt-3(@click="openModal('Add External Detection')")
+                        span.icon.is-small
+                            font-awesome-icon(icon="fas fa-plus")
+                        span External Detection
+    p.is-italic.has-text-centered(v-if="exchanges.blue.length < 1 && exchanges.red.length < 1") No exchanges to show.
+    template(v-if="redOperation.id.length > 0 && blueOperation.id.length > 0 && exchanges.red && exchanges.blue")
+        //- One process: what red did, its number, what blue did. A step and its points stand on one line
+        .board-row(v-for="(exchange, index) in dataExchanges", :key="'exchange-' + index")
+            .board-side.is-red-side
+                .board-step(v-for="redOp in exchange[1].red")
+                    .card.has-red-line.has-text-centered(@click="openModal('Facts', redOp, shownOperations.red)", :class="{'is-red-team': access === 'red', 'has-background-black-ter': access !== 'red'}")
+                        button.facts-link.has-text-white(v-text="redOp.ability.name")
+                        template(v-if="access === 'red'")
+                            div.is-flex.is-flex-direction-column
+                                span(v-text="getHumanFriendlyTimeISO8601(redOp.finish)")
+                                span.is-italic(v-text="redOp.paw")
+                        template(v-if="access === 'blue'")
+                            div.is-italic(v-text="redOp.ability.technique_id")
+                        span.facts-star(v-show="access === 'red' && redOp.facts.length > 0" title="Has facts") ★
+                    .is-red-team.points-container(v-text="redOp.points.value >= 0 ? '+' + redOp.points.value : redOp.points.value")
+            .board-middle.process-column
+                template(v-if="exchange[1].red.length > 0 && exchange[1].blue.length > 0")
+                    div.has-background-black-ter.points-card.has-text-centered(title="Process ID")
+                        p.mb-0.is-size-7 pid
+                        p.is-italic(v-text="exchange[0]")
+            .board-side.is-blue-side
+                .board-step(v-for="blueOp in exchange[1].blue")
+                    .is-blue-team.points-container(v-text="blueOp.points.value >= 0 ? '+' + blueOp.points.value : blueOp.points.value")
+                    template(v-if="exchange[1].blue[0].finish")
+                        .card.has-blue-line.has-text-centered(role="button" tabindex="0" @click="openModal('Facts', blueOp, shownOperations.blue)" @keydown.enter.prevent="openModal('Facts', blueOp, shownOperations.blue)" @keydown.space.prevent="openModal('Facts', blueOp, shownOperations.blue)", :class="{'is-blue-team': access === 'blue', 'has-background-black-ter': access !== 'blue'}")
+                            template(v-if="access === 'red'")
+                                span.is-italic(v-text="blueOp.ability && blueOp.ability.name ? blueOp.ability.name : 'Click for more details.'")
+                            template(v-if="access === 'blue'")
+                                div.is-flex.is-flex-direction-column
+                                    span.is-italic(v-text="blueOp.ability && blueOp.ability.name ? blueOp.ability.name : 'Click for more details.'")
+                                    span(v-text="blueOp.finish ? getHumanFriendlyTimeISO8601(blueOp?.finish) : ''")
+                                    span.is-italic(v-text="blueOp?.paw")
+                            span.facts-star(v-show="access === 'blue' && blueOp?.facts?.length > 0" title="Has facts") ★
 
 // MODAL
 template(v-if="modal.isOpen")
-    .modal.is-active
+    .modal.is-active.gameboard-window
         .modal-background(@click="modal.isOpen = false; modal.content = {}")
         .modal-card(ref="card" role="dialog" aria-modal="true" :aria-label="modal.title")
             header.modal-card-head
@@ -482,7 +460,7 @@ template(v-if="modal.isOpen")
                             div
                                 label(for="host-select") Host
                                 .modal-form-fields
-                                    .select.is-small.my-2.ml-3
+                                    .select.is-small.is-fullwidth
                                         select#host-select(v-model="selectedHost")
                                             option(value="") Select a host
                                             template(v-for="host in hosts", :key="host")
@@ -490,7 +468,7 @@ template(v-if="modal.isOpen")
                             div
                                 label(for="tactic-select") Tactic
                                 .modal-form-fields
-                                    .select.is-small.my-2.ml-3
+                                    .select.is-small.is-fullwidth
                                         select#tactic-select(v-model="selectedTactic", @change="handleTacticChange()")
                                             option(value="") Select a tactic
                                             template(v-for="tactic in tactics", :key="tactic")
@@ -498,7 +476,7 @@ template(v-if="modal.isOpen")
                             div
                                 label(for="technique-select") Technique
                                 .modal-form-fields
-                                    .select.is-small.my-2.ml-3
+                                    .select.is-small.is-fullwidth
                                         select#technique-select(v-model="selectedTechnique")
                                             option(value="") Select a technique
                                             template(v-for="technique in techniques", :key="technique[0]")
@@ -507,7 +485,7 @@ template(v-if="modal.isOpen")
                                 label(for="detection-id-input" v-tooltip="'In order to add a manual Sysmon GUID detection, a blue agent must have been running on the target system during the red operation.'")
                                     span.has-tooltip-multiline.has-tooltip-right
                                     | Detect-by ID
-                                .modal-form-fields.pl-2#detection-id-choice
+                                .modal-form-fields#detection-id-choice
                                     input(type="radio", id="detection-by-pid", :checked="detectByGuid === 0" @click="detectByGuid = 0")
                                     label(for="detection-by-pid") pid
                                     input(type="radio", id="detection-by-guid", :checked="detectByGuid === 1" @click="detectByGuid = 1")
@@ -516,7 +494,7 @@ template(v-if="modal.isOpen")
                                 label(v-show="detectByGuid == '0'", for="detection-id-choice") pid
                                 label(v-show="detectByGuid == '1'", for="detection-id-choice") guid
                                 .modal-form-fields
-                                    input#detection-id-input.mt-4.ml-4.input.is-small(v-model="detectionID")
+                                    input#detection-id-input.input.is-small(v-model="detectionID")
                 template(v-if="modal.title.includes('Facts') && modal.content")
                     div
                         template(v-if="modal.content.unique")
@@ -549,24 +527,23 @@ template(v-if="modal.isOpen")
                         template(v-if="modal.content.unique")
                             div
                                 .modal-form-group-header
-                                    button.button.no-style.heading.pt-2(@click="expandQueries = !expandQueries", :class="expandQueries ? 'expanded' : 'collapsed'")
+                                    button.button.is-small.mb-3(@click="expandQueries = !expandQueries", :class="expandQueries ? 'expanded' : 'collapsed'")
                                         span Suggested Queries
-                                            em.fas.fa-caret-right(v-show="!expandQueries")
-                                            em.fas.fa-caret-down(v-show="expandQueries")
-                                        span.navbar-divider
+                                        span.icon.is-small
+                                            font-awesome-icon(:icon="expandQueries ? 'fas fa-angle-down' : 'fas fa-angle-right'")
                                 .modal-form(v-show="expandQueries")
                                     template(v-if="generatedQueries && generatedQueries.ELK && generatedQueries.ELK.length > 0")
                                         div
                                             label(for="fact-elk-queries") ELK Queries
                                             .modal-form-fields#fact-elk-queries
                                                 template(v-for="(query, index) in generatedQueries.ELK", :key="'query-elk-' + index")
-                                                    input.input.is-small.m-2(:value="query" readonly)
+                                                    input.input.is-small.mb-2(:value="query" readonly)
                                     template(v-if="generatedQueries && generatedQueries.Splunk && generatedQueries.Splunk.length > 0")
                                         div
                                             label(for="fact-splunk-queries") Splunk Queries
                                             .modal-form-fields#fact-splunk-queries
                                                 template(v-for="(query, index) in generatedQueries.Splunk", :key="'query-splunk-' + index")
-                                                    textarea.textarea.m-2(:value="query" readonly)
+                                                    textarea.textarea.is-small.mb-2(:value="query" readonly)
             footer.modal-card-foot
                 nav.level
                     .level-left
@@ -586,6 +563,11 @@ template(v-if="modal.isOpen")
 </template>
 
 <style>
+    #gameboardPage {
+        /* The line between a step and its points */
+        --board-line: clamp(0.75rem, 3vw, 4rem);
+    }
+
     #gameboardPage .is-red-team {
         color: #ea1543;
     }
@@ -594,49 +576,131 @@ template(v-if="modal.isOpen")
         color: #4C4CF2;
     }
 
-    #gameboardPage .modal-form-fields code {
-        overflow-y: scroll;
-        max-height: 500px;
-        word-break: break-word;
+    /* Red on the left, blue on the right, both as wide, and between them the process or the numbers */
+    #gameboardPage .board-row {
+        display: flex;
+        justify-content: center;
+        gap: 1rem;
     }
 
-    #gameboardPage .facts-star {
-        position: absolute;
-        top: 8px;
-        right: 8px;
+    #gameboardPage .board-row.is-head {
+        margin: 1rem 0;
     }
 
-    #gameboardPage .process-column div p:first-child:before {
-        width: 2px;
-        height: 72px;
-        background-color: #242424;
+    #gameboardPage .board-side {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 0.75rem 0;
+    }
+
+    #gameboardPage .is-head .board-side {
+        justify-content: flex-start;
+    }
+
+    #gameboardPage .is-red-side {
+        align-items: flex-end;
+    }
+
+    #gameboardPage .is-blue-side {
+        align-items: flex-start;
+    }
+
+    #gameboardPage .board-middle {
+        flex: none;
+    }
+
+    #gameboardPage .board-team {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        max-width: 100%;
+        font-weight: bold;
+    }
+
+    #gameboardPage .board-score {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+        font-size: var(--size-letter-title);
+        line-height: 1.5;
+    }
+
+    #gameboardPage .board-score .points-card {
+        padding: 0.25rem 0.5rem;
+    }
+
+    /* The line runs behind the number of the process, so that both rows of it belong together */
+    #gameboardPage .process-column {
+        width: 6rem;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #gameboardPage .process-column:has(.points-card)::before {
         content: "";
-        display: inline-block;
         position: absolute;
-        margin-left: 7px;
-        margin-top: 42px;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 2px;
+        background-color: #242424;
     }
 
-    #gameboardPage button.no-style {
-        background-color: transparent;
-        border: none;
-        box-shadow: none;
+    #gameboardPage .process-column .points-card {
+        position: relative;
+        max-width: 100%;
+        min-width: 4rem;
+        padding: 0.5rem;
+        overflow-wrap: anywhere;
     }
 
     #gameboardPage .points-card {
         border-radius: 5px;
     }
 
+    #gameboardPage .board-step {
+        display: flex;
+        align-items: center;
+        gap: var(--board-line);
+        max-width: 100%;
+    }
+
     #gameboardPage .card {
+        position: relative;
         cursor: pointer;
         border-radius: 2px;
         color: white;
-        width: 315px;
-        height: 80px;
+        flex: 0 1 auto;
+        width: var(--size-field);
+        min-width: 0;
+        min-height: 5rem;
+        padding: 0.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        font-size: 0.95rem;
+        line-height: 1.5;
+        /* An ordinary word stays whole, a very long name breaks */
+        overflow-wrap: anywhere;
+    }
+
+    #gameboardPage .facts-star {
+        position: absolute;
+        top: 0.25rem;
+        right: 0.4rem;
+        line-height: 1;
     }
 
     #gameboardPage .card.is-red-team, #gameboardPage .points-container.is-red-team {
         background-color: #ea1543;
+        color: white;
     }
 
     #gameboardPage button.is-blue-team, #gameboardPage .card.is-blue-team, #gameboardPage .points-container.is-blue-team {
@@ -644,55 +708,58 @@ template(v-if="modal.isOpen")
         color: white;
     }
 
-    #gameboardPage .card.has-red-line:after {
-        background: #ea1543;
+    /* The line from the edge of the card to the points, however wide the card is */
+    #gameboardPage .card.has-red-line::after,
+    #gameboardPage .card.has-blue-line::before {
         content: "";
-        width: 15%;
+        width: var(--board-line);
         height: 3px;
-        display: flex;
         position: absolute;
-        z-index: 0;
-        transform: translate(181px, -5px);
+        top: 50%;
     }
 
-    #gameboardPage .card.has-blue-line:before {
+    #gameboardPage .card.has-red-line::after {
+        background: #ea1543;
+        left: 100%;
+    }
+
+    #gameboardPage .card.has-blue-line::before {
         background: #4C4CF2;
-        content: "";
-        width: 15%;
-        height: 3px;
-        display: flex;
-        position: absolute;
-        z-index: 0;
-        transform: translate(-181px, -5px);
+        right: 100%;
     }
 
     #gameboardPage .points-container {
-        border-radius: 50px;
-        color: white;
-        width: 65px;
+        flex: none;
+        box-sizing: border-box;
+        min-width: 4rem;
+        padding: 0.5rem;
+        border-radius: 2rem;
+        font-size: var(--size-letter-title);
+        line-height: 1.5;
         text-align: center;
+        white-space: nowrap;
     }
 
     #gameboardPage .facts-link {
-        line-height: 1.5em;
+        line-height: inherit;
         border: none;
         background-color: transparent;
         font-size: 1em;
         text-decoration: underline;
-    }
-    #gameboardPage .table {
-      background-color: #161616 !important;
+        cursor: pointer;
+        overflow-wrap: anywhere;
     }
 
     #gameboardPage .stats-table {
-        max-width: 100px;
+        background-color: #161616;
     }
 
     #gameboardPage .stats-table th, #gameboardPage .stats-table td {
         text-align: center;
+        border: none;
     }
 
-    #gameboardPage .stats-table tr:not(:last-child) td {
+    #gameboardPage .stats-table tr:nth-child(2) td {
         border-bottom: 2px solid #ffffffa1 !important;
     }
 
@@ -700,16 +767,15 @@ template(v-if="modal.isOpen")
         border-right: 2px solid #ffffffa1 !important;
     }
 
-    #gameboardPage .points-table thead th {
-        width: 40%;
-        border-bottom: none;
+    .gameboard-window .modal-form > div {
+        margin-bottom: 0.75rem;
     }
 
-    #gameboardPage .points-table tr, #gameboardPage .points-table td {
-        border: none;
+    .gameboard-window #detection-id-choice label {
+        margin: 0 1.5rem 0 0.4rem;
     }
 
-    #gameboardPage .points-table tr, #gameboardPage .points-table td {
-        vertical-align: middle !important;
+    .gameboard-window .modal-card-foot .level {
+        width: 100%;
     }
 </style>

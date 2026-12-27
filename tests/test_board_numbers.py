@@ -28,7 +28,7 @@ from .pages import WEB_FILES, read_tags, needs_node, on_page, read_page
 KINDS = {'True Positive': (1, 2), 'False Positive': (0, 1), 'False Negative': (2, 0)}
 REASONS = {'True Positive': 'detected this activity', 'False Positive': 'not performed', 'False Negative': 'not detected'}
 NOTHING = '-'
-MIN_LOOPS = 11  # counted on the day this test was written; lower it only with a reason
+MIN_LOOPS = 10  # counted when a step and its points came to stand in one loop; lower it only with a reason
 ONE_OF_EACH = [(min(red, 1), min(blue, 1)) for red, blue in KINDS.values()]
 PAGES = [file for file in WEB_FILES if f'{API}/pieces' in read_page(file)]
 OPEN = "{ redOperation: { id: 'red' }, blueOperation: { id: 'blue' } }"
