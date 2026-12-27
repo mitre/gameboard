@@ -23,7 +23,8 @@ from plugins.gameboard import hook
 
 from .pages import PLUGIN_DIR, needs_node, on_page, read_page
 
-ASKS_AGAIN = {'getGameboardData': 'asks every three seconds, so the next answer shows the state'}
+ASKS_AGAIN = {'getGameboardData': 'asks every three seconds, so the next answer shows the state',
+              'readOperations': 'says it the first time, for initGameboard(). Here it is told that it asks again'}
 
 BODY = dict(red='1', blue='1', link_id='1', is_child_pid=False, updated_pin='1', host='one', name='mine', query='user:*',
             technique='T1082', verify='pid', info='1')

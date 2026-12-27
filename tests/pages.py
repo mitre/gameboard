@@ -30,7 +30,8 @@ const toast = (popup) => open(popup.message ?? popup, new Error().stack.split('\
 const known = { toast, b64DecodeUnicode: (text) => Buffer.from(text, 'base64').toString(), getHumanFriendlyTimeISO8601: (time) => time };
 Object.assign(globalThis, known, { document: { createTextNode: (text) => ({ text }) }, setInterval: () => {} });
 console.error = () => {};
-const create = () => new Function('known', script)(new Proxy(known, { get: (all, name) => all[name] ?? (() => '') }));
+// What the page puts off until later does not come here, see test_page_start.py
+const create = () => new Function('known', 'setTimeout', script)(new Proxy(known, { get: (all, name) => all[name] ?? (() => '') }), () => {});
 const make = (server, state) => {
   const component = create();
   const page = { ...component.data(), ...state, $refs: {}, $api: { get: server, post: server, put: server, patch: server, delete: server } };

@@ -47,3 +47,20 @@ def test_page_asks_no_more_after_it_was_left():
       await opening;
       return [...numbers, running.size];
     """) == [1, 0, 0]
+
+
+@needs_node
+@pytest.mark.parametrize('second', [dict(red='second', blue='first'), dict(red='first', blue='second')], ids=['another red one', 'another blue one'])
+def test_the_board_of_the_last_choice_stays(second):
+    """The answer about the operations that somebody has chosen before comes last."""
+    assert on_page("""
+      const answers = [], page = make((_, { red, blue }) => new Promise((give) => answers.push(() => give({ data: {
+        red_op_state: red, blue_op_state: blue, points: [0, 0], access: 'red', exchanges: [] } }))));
+      for (const chosen of [{ red: 'first', blue: 'first' }, %s]) {
+        page.redOperation.id = chosen.red;
+        page.blueOperation.id = chosen.blue;
+        page.getGameboardData();
+      }
+      for (const answer of answers.reverse()) { answer(); await wait(); }
+      return { red: page.redOperation.state, blue: page.blueOperation.state, shown: page.shownOperations };
+    """ % json.dumps(second)) == dict(second, shown=second)

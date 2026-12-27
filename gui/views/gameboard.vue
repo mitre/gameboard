@@ -90,6 +90,13 @@ export default {
   },
   methods: {
     async initGameboard() {
+        await this.readOperations();
+        // The person can have left the page before the answer came
+        if (!this.isLeft) this.refreshTimer = setInterval(() => this.getGameboardData(), 3000);
+    },
+    // The server may only be starting: without an answer the page asks again every five seconds, and says so once
+    async readOperations(isAgain = false) {
+        if (this.isLeft) return;
         try {
             const res = await this.$api.get("/api/v2/plugins/gameboard/ops");
             this.allTactics = res.data.tactics;
@@ -97,11 +104,10 @@ export default {
             this.redOps = res.data.red_ops;
             this.blueOps = res.data.blue_ops;
         } catch (error) {
-          this.showError(error, 'The operations could not be loaded');
+            setTimeout(() => this.readOperations(true), 5000);
+            if (!isAgain) this.showError(error, 'The operations could not be loaded');
         }
         if (this.allTactics) this.tactics = Object.keys(this.allTactics);
-        // The person can have left the page before the answer came
-        if (!this.isLeft) this.refreshTimer = setInterval(() => this.getGameboardData(), 3000);
     },
     async getGameboardData() {
         const operations = { red: this.redOperation.id, blue: this.blueOperation.id };
@@ -125,7 +131,8 @@ export default {
         if (operations.red && operations.blue) {
             try {
                 const res = await this.$api.post("/api/v2/plugins/gameboard/pieces", operations);
-                render(res.data);
+                // A late answer is about operations that are no longer chosen
+                if (operations.red === this.redOperation.id && operations.blue === this.blueOperation.id) render(res.data);
             } catch (error) {
                 console.error(error);
             }
