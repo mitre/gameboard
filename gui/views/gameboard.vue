@@ -15,6 +15,11 @@ import {
   getHumanFriendlyTimeISO8601,
   b64DecodeUnicode,
 } from "@/utils/utils";
+
+// Counts the questions about the board, so that an older answer does not take the place of a newer one
+let asked = 0;
+let shown = 0;
+
 export default {
   inject: ["$api"],
   data() {
@@ -129,10 +134,13 @@ export default {
             this.updateStats(data.exchanges);
         };
         if (operations.red && operations.blue) {
+            const question = asked += 1;
             try {
                 const res = await this.$api.post("/api/v2/plugins/gameboard/pieces", operations);
-                // A late answer is about operations that are no longer chosen
-                if (operations.red === this.redOperation.id && operations.blue === this.blueOperation.id) render(res.data);
+                // A late answer can be older than the board, or about operations that are no longer chosen
+                if (question < shown || operations.red !== this.redOperation.id || operations.blue !== this.blueOperation.id) return;
+                shown = question;
+                render(res.data);
             } catch (error) {
                 console.error(error);
             }

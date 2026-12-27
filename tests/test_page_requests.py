@@ -52,15 +52,38 @@ def test_page_asks_no_more_after_it_was_left():
 @needs_node
 @pytest.mark.parametrize('second', [dict(red='second', blue='first'), dict(red='first', blue='second')], ids=['another red one', 'another blue one'])
 def test_the_board_of_the_last_choice_stays(second):
-    """The answer about the operations that somebody has chosen before comes last."""
-    assert on_page("""
-      const answers = [], page = make((_, { red, blue }) => new Promise((give) => answers.push(() => give({ data: {
-        red_op_state: red, blue_op_state: blue, points: [0, 0], access: 'red', exchanges: [] } }))));
-      for (const chosen of [{ red: 'first', blue: 'first' }, %s]) {
-        page.redOperation.id = chosen.red;
-        page.blueOperation.id = chosen.blue;
-        page.getGameboardData();
+    """The answer about the operations that somebody has chosen before comes last, or while the one about the present choice is still on its way."""
+    late, early = on_page("""
+      const results = [];
+      for (const order of [[1, 0], [0, 1]]) {
+        const answers = [], page = make((_, { red, blue }) => new Promise((give) => answers.push(() => give({ data: {
+          red_op_state: red, blue_op_state: blue, points: [0, 0], access: 'red', exchanges: [] } }))));
+        for (const chosen of [{ red: 'first', blue: 'first' }, %s]) {
+          page.redOperation.id = chosen.red;
+          page.blueOperation.id = chosen.blue;
+          page.getGameboardData();
+        }
+        const states = [];
+        for (const number of order) {
+          answers[number]();
+          await wait();
+          states.push({ red: page.redOperation.state, blue: page.blueOperation.state, shown: { ...page.shownOperations } });
+        }
+        results.push(states);
       }
-      for (const answer of answers.reverse()) { answer(); await wait(); }
-      return { red: page.redOperation.state, blue: page.blueOperation.state, shown: page.shownOperations };
-    """ % json.dumps(second)) == dict(second, shown=second)
+      return results;
+    """ % json.dumps(second))
+    nothing, last = dict(red='', blue='', shown=dict(red='', blue='')), dict(second, shown=second)
+    assert (late, early) == ([last, last], [nothing, last])
+
+
+@needs_node
+def test_the_latest_board_stays():
+    """The page asks again while an answer is on its way. An older one about the same two operations comes last, or comes first."""
+    assert on_page("""
+      const answers = [], states = [], page = make(() => new Promise((give) => answers.push((state) => give({ data: {
+        red_op_state: state, blue_op_state: state, points: [0, 0], access: 'red', exchanges: [] } }))), { redOperation: { id: 'red' }, blueOperation: { id: 'blue' } });
+      for (let asked = 0; asked < 4; asked += 1) page.getGameboardData();
+      for (const number of [0, 2, 1, 3]) { answers[number](`answer ${number}`); await wait(); states.push(page.redOperation.state); }
+      return states;
+    """) == ['answer 0', 'answer 2', 'answer 2', 'answer 3']
