@@ -10,6 +10,7 @@ onMounted(async () => {});
 
 <script>
 import { toast } from "bulma-toast";
+import { useDialog } from "@/utils/dialog";
 import {
   getHumanFriendlyTimeISO8601,
   b64DecodeUnicode,
@@ -68,6 +69,8 @@ export default {
     };
   },
   created() {
+    const page = this;
+    useDialog({ get value() { return page.$refs.card; } }, () => this.modal.isOpen, () => { this.modal.isOpen = false; });
     this.initGameboard();
   },
   beforeUnmount() {
@@ -427,7 +430,7 @@ div#gameboardPage
                             template(v-if="exchange[1].blue.length > 0 && exchange[1].blue[0].finish")
                                 div.is-flex.is-justify-content-flex-start.is-flex-direction-column
                                 template(v-for="blueOp in exchange[1].blue")
-                                    div.p-2.my-2.card.has-blue-line.has-text-centered(@click="openModal('Facts', blueOp, shownOperations.blue)", :class="{'is-blue-team': access === 'blue', 'has-background-black-ter': access !== 'blue'}")
+                                    div.p-2.my-2.card.has-blue-line.has-text-centered(role="button" tabindex="0" @click="openModal('Facts', blueOp, shownOperations.blue)" @keydown.enter.prevent="openModal('Facts', blueOp, shownOperations.blue)" @keydown.space.prevent="openModal('Facts', blueOp, shownOperations.blue)", :class="{'is-blue-team': access === 'blue', 'has-background-black-ter': access !== 'blue'}")
                                         template(v-if="access === 'red'")
                                             span.is-italic(v-text="blueOp.ability && blueOp.ability.name ? blueOp.ability.name : 'Click for more details.'")
                                         template(v-if="access === 'blue'")
@@ -442,7 +445,7 @@ div#gameboardPage
 template(v-if="modal.isOpen")
     .modal.is-active
         .modal-background(@click="modal.isOpen = false; modal.content = {}")
-        .modal-card
+        .modal-card(ref="card" role="dialog" aria-modal="true" :aria-label="modal.title")
             header.modal-card-head
                 p.modal-card-title(v-text="modal.title")
             section.modal-card-body
