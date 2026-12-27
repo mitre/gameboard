@@ -4,9 +4,13 @@ The routes come from the server, so a new one is asked too.
 
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
+import pickle
+from functools import reduce
+
 import pytest
 
 from app.objects.c_ability import Ability
+from app.objects.secondclass.c_executor import Executor
 from app.service.auth_svc import HEADER_API_KEY
 from plugins.gameboard.hook import API
 
@@ -22,6 +26,9 @@ REQUESTS = {
     ('POST', f'{API}/detection'): (dict(host='first', technique='T1033', verify='pid', info='4711'), 'verified'),
 }
 NOT_FIELDS = [[1], 'text', ['ab'], 5, None, True]
+MARK = 'mark of a value'
+# Values that no field has, each with the mark in it: a list, an object, and many lists inside each other
+NOT_VALUES = [[MARK], {MARK: MARK}, reduce(lambda inside, _: [inside], range(600), MARK)]
 
 
 @pytest.fixture
@@ -35,9 +42,15 @@ def test_every_route_is_below_the_name_of_the_plugin(routes):
     assert {path for _, path in routes if not path.startswith(f'/api/v2/plugins/{NAME}/')} == set()
 
 
+@pytest.fixture
+async def reference(services):
+    """The ability of Response that an analytic is made from."""
+    executor = Executor(name='elasticsearch', platform='linux')
+    await services['data_svc'].store(Ability(ability_id='bf565e6a-0037-4aa4-852f-1afa222c76db', executors=[executor]))
+
+
 @pytest.mark.parametrize('method, path', REQUESTS)
-async def test_answer(services, client, method, path):
-    await services['data_svc'].store(Ability(ability_id='bf565e6a-0037-4aa4-852f-1afa222c76db'))  # an analytic is made from it
+async def test_answer(reference, client, method, path):
     fields, name = REQUESTS[method, path]
 
     async with client.request(method, path, json=fields) as answer:
@@ -88,3 +101,24 @@ async def test_a_pin_needs_a_step_and_a_number(client, exercise, services, field
         assert answer.status == status and (await answer.json())['error']
     [operation] = await services['data_svc'].locate('operations', dict(id='red-id'))
     assert {link.pin for link in operation.chain} == {0}
+
+
+def _is_kept(services):
+    """Whether the mark is in what the server saves, or in what the plugin has handed to a service of Caldera."""
+    return MARK.encode() in pickle.dumps(services['data_svc'].ram) or MARK in repr(services['rest_svc'].mock_calls)
+
+
+@pytest.mark.parametrize('path, field', [(path, field) for (_, path), (fields, _) in REQUESTS.items() for field in fields or ()])
+async def test_a_value_that_no_field_has_is_not_kept(services, reference, client, path, field):
+    """Such as a list where a text belongs."""
+    known, _ = REQUESTS['POST', path]
+    for value in NOT_VALUES:
+        async with client.post(path, json={**known, field: value}) as answer:
+            assert answer.status < 500, await answer.text()
+        assert not _is_kept(services)
+
+
+@pytest.mark.parametrize('field', ['name', 'query'])
+async def test_an_analytic_keeps_its_texts(services, reference, client, field):
+    async with client.post(f'{API}/analytic', json=dict(name='mine', query='user:*') | {field: MARK}) as answer:
+        assert answer.status == 200 and _is_kept(services)

@@ -111,8 +111,8 @@ class GameboardApi(BaseService):
 
     async def analytic(self, request):
         data = await request.json()
-        if not data.get('name') or not data.get('query'):
-            return web.json_response(dict(error='It needs a name and a query.'), status=400)
+        if not all(data.get(field) and isinstance(data[field], str) for field in ('name', 'query')):
+            return web.json_response(dict(error='It needs a name and a query, both as text.'), status=400)
         try:
             await self._start_custom_analytic_operation(data['name'], data['query'])
         except Exception:
