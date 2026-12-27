@@ -40,7 +40,7 @@ const make = (server, state) => {
     .forEach(([name, watcher]) => (watcher.handler ?? watcher).call(page, page[name]));
   // Somebody goes to another page
   page.$leave = () => component.beforeUnmount?.call(page);
-  return page;
+  return Object.preventExtensions(page); // it draws anew only for what is in its data from the start
 };
 // Makes the function of a code on the page only once
 const made = {}, code = (...text) => (made[text] ??= new Function(...text));

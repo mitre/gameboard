@@ -65,6 +65,7 @@ export default {
         generatedQueries: {},
         // While the server works on what this window has sent
         isSending: false,
+        refreshTimer: null,
         isLeft: false
     };
   },
