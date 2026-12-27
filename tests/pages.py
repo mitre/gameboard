@@ -38,6 +38,8 @@ const make = (server, state) => {
   // Calls what the page wants to be called after a change of its data, or of only one part of it
   page.$watch = (part) => Object.entries(component.watch).filter(([name]) => !part || name === part)
     .forEach(([name, watcher]) => (watcher.handler ?? watcher).call(page, page[name]));
+  // Somebody goes to another page
+  page.$leave = () => component.beforeUnmount?.call(page);
   return page;
 };
 // Makes the function of a code on the page only once

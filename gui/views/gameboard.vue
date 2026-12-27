@@ -61,11 +61,18 @@ export default {
         linkOutput: '',
         analytic: {name: '', query: ''},
         expandQueries: false,
-        generatedQueries: {}
+        generatedQueries: {},
+        // While the server works on what this window has sent
+        isSending: false,
+        isLeft: false
     };
   },
   created() {
     this.initGameboard();
+  },
+  beforeUnmount() {
+    this.isLeft = true;
+    clearInterval(this.refreshTimer);
   },
   watch: {
     modal: {
@@ -89,7 +96,8 @@ export default {
           this.showError(error, 'The operations could not be loaded');
         }
         if (this.allTactics) this.tactics = Object.keys(this.allTactics);
-        setInterval(() => this.getGameboardData(), 3000);
+        // The person can have left the page before the answer came
+        if (!this.isLeft) this.refreshTimer = setInterval(() => this.getGameboardData(), 3000);
     },
     async getGameboardData() {
         const operations = { red: this.redOperation.id, blue: this.blueOperation.id };
@@ -134,6 +142,8 @@ export default {
         }
     },
     async handleSubmitDetection() {
+        if (this.isSending) return;
+        this.isSending = true;
         const submitDetectionCallback = (data) => {
             this.modal.isOpen = false;
             if (data.verified != false) {
@@ -170,6 +180,8 @@ export default {
             submitDetectionCallback(res.data);
         } catch (error) {
             this.showError(error, 'The detection was not added');
+        } finally {
+            this.isSending = false;
         }
     },
     resetTables() {
@@ -220,6 +232,8 @@ export default {
         });
     },
     async createAnalytic(analytic) {
+        if (this.isSending) return;
+        this.isSending = true;
         const handleAnalyticCallback = (data) => {
             this.modal.isOpen = false;
             toast({
@@ -236,6 +250,8 @@ export default {
             handleAnalyticCallback(res.data);
         } catch (error) {
             this.showError(error, 'The analytic was not created');
+        } finally {
+            this.isSending = false;
         }
     },
     showError(error, message) {
@@ -545,9 +561,9 @@ template(v-if="modal.isOpen")
                         template(v-if="access === 'red' && modal.title.includes('Facts')")
                             button.button.is-small.is-primary(@click="modal.isOpen = false; openModal('Analytic')") Create Analytic
                         template(v-if="modal.title.includes('Analytic')")
-                            button.button.is-small.is-primary(@click="createAnalytic(analytic)") Save
+                            button.button.is-small.is-primary(@click="createAnalytic(analytic)" :disabled="isSending") Save
                         template(v-if="modal.title.includes('Detection')")
-                            button.button.is-small.is-primary(@click="handleSubmitDetection()") Submit
+                            button.button.is-small.is-primary(@click="handleSubmitDetection()" :disabled="isSending") Submit
 </template>
 
 <style>
