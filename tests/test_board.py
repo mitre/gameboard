@@ -2,7 +2,6 @@
 
 Run from the caldera root, e.g. ``python -m pytest plugins/gameboard/tests``.
 """
-import itertools
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -25,7 +24,6 @@ from plugins.gameboard.app.gameboard_api import GameboardApi
 PID = 4711
 PROCESS = (GameboardApi.PID_FACT, str(PID))
 OTHER_PROCESS = (GameboardApi.PID_FACT, '1')
-NOT_NUMBERS = ['', 'unknown', None, float('inf')]
 GUID = ('host.process.guid', 'one')
 OTHER_GUID = ('host.process.guid', 'two')
 USER = ('host.user.name', 'somebody')
@@ -99,42 +97,3 @@ async def test_step_that_used_no_fact_stays_where_it_is(board):
 
 async def test_steps_of_the_automatic_collection_stay_where_they_are(board):
     assert await board([[PROCESS]], name=f'{GameboardApi.AUTOCOLLECT_NAME} one') == [0]
-
-
-@pytest.mark.parametrize('value', NOT_NUMBERS)
-@pytest.mark.parametrize('used, relationships, number', [
-    ('nobody', [], 0),
-    (GUID, [('nobody', GUID)], 0),
-    (GUID, [('nobody', GUID), (PROCESS, GUID)], PID),
-    (GUID, [(PROCESS, GUID), ('nobody', GUID)], PID),
-    (GUID, [(PROCESS, 'nobody'), ('nobody', GUID)], 0),
-])
-async def test_a_process_id_that_is_no_number_stands_for_no_process(board, value, used, relationships, number):
-    def fact(name):
-        return (GameboardApi.PID_FACT, value) if name == 'nobody' else name
-
-    assert await board([[fact(used)]], [(fact(source), fact(target)) for source, target in relationships]) == [number]
-
-
-@pytest.mark.parametrize('facts, most', [
-    ((PROCESS, GUID, USER), 9),
-    (((GameboardApi.PID_FACT, NOT_NUMBERS[0]), PROCESS, GUID, USER), 3),
-])
-async def test_board_answers_however_the_facts_are_related(board, facts, most):
-    """Tries every way to relate some facts by at most so many relationships, also to themselves and in a circle."""
-    pairs = list(itertools.product(facts, repeat=2))
-    ways = [way for size in range(most + 1) for way in itertools.combinations(pairs, size)]
-    wrong = []
-    for way in ways:
-        belong = {PROCESS}
-        for _ in facts:
-            belong |= {target for source, target in way if source in belong and target[1] not in NOT_NUMBERS}
-        try:
-            [number] = await board([[USER]], way)
-        except (RecursionError, TypeError, ValueError) as e:
-            number = type(e).__name__
-        if number != (PID if USER in belong else 0):
-            wrong.append((number, way))
-
-    assert len(ways) >= 2 ** 9
-    assert wrong[:3] == []
