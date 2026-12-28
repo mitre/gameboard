@@ -138,6 +138,22 @@ def _is_kept(services):
     return MARK.encode() in pickle.dumps(services['data_svc'].ram) or MARK in repr(services['rest_svc'].mock_calls)
 
 
+async def test_abilities_without_a_tactic_stand_together(client, services, tmp_path):
+    """A file of an ability can leave the tactic out."""
+    techniques = [['T1', 'One'], ['T2', 'Two']]
+    for technique, name in techniques:
+        file = tmp_path / f'{technique}.yml'
+        file.write_text(f'- id: {technique}\n  name: {name}\n  technique: {{attack_id: {technique}, name: {name}}}\n  platforms: {{linux: {{sh: {{command: id}}}}}}\n')
+        await services['data_svc'].load_ability_file(str(file), services['data_svc'].Access.RED)
+
+    async with client.get(f'{API}/ops') as answer:
+        assert answer.status == 200, await answer.text()
+        tactics = (await answer.json())['tactics']
+
+    assert sorted(tactics.pop('null')) == techniques
+    assert {tactic: len(found) for tactic, found in tactics.items()} == dict(discovery=2, collection=1)
+
+
 @pytest.mark.parametrize('path, field', [(path, field) for (_, path), (fields, _) in REQUESTS.items() for field in fields or ()])
 async def test_a_value_that_no_field_has_is_not_kept(services, reference, client, path, field):
     """Such as a list where a text belongs."""

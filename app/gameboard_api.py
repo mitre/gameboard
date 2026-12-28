@@ -226,13 +226,11 @@ class GameboardApi(BaseService):
 
     @staticmethod
     async def _construct_tactics(abilities):
+        """Sort the techniques of the abilities by tactic: {tactic: [(id, name)]}. Those of abilities without a tactic stand under None."""
         tactics = dict()
         for ab in abilities:
             technique = (ab.technique_id, ab.technique_name)
-            if ab.tactic in tactics:
-                tactics[ab.tactic.lower()].add(technique)
-            else:
-                tactics[ab.tactic] = set([technique])
+            tactics.setdefault(ab.tactic, set()).add(technique)
         for tactic in tactics:
             tactics[tactic] = list(tactics[tactic])
         return tactics
