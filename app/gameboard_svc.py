@@ -9,6 +9,8 @@ from app.utility.base_service import BaseService
 
 
 class GameboardService(BaseService):
+    """Compares what a user has detected with the steps of the red operations, and keeps the detections as steps of blue operations."""
+
     DETECTION_PAW = 'gameboard_detection'
 
     def __init__(self, services):
@@ -78,6 +80,7 @@ class GameboardService(BaseService):
 
     @staticmethod
     async def _does_pid_match_any_run_link(links, pid):
+        """Return the ID of the first of the links that ran as this process, or False if there is none or pid is no number."""
         try:
             pid = int(pid)
         except (TypeError, ValueError, OverflowError):  # no number, or infinity
@@ -88,6 +91,12 @@ class GameboardService(BaseService):
         return False
 
     async def _does_guid_match_any_run_link(self, links, guid):
+        """Find the red step whose process has a GUID. Only the operation of the plugin Response knows which process ID belongs to it.
+
+        :param links: the red steps to look at
+        :param guid: GUID of the process
+        :return: ID of the step, or False if there is none or Response is off
+        """
         pids = [str(link.pid) for link in links]
         try:
             blue_op_name = self.get_config(prop='op_name', name='response')
@@ -110,6 +119,13 @@ class GameboardService(BaseService):
         return False
 
     async def _create_detection_operation(self, red_op_name, red_op_id, red_op_access):
+        """Create and store the blue operation that keeps the detections for one red operation.
+
+        :param red_op_name: name of the red operation, it becomes a part of the new name
+        :param red_op_id: ID of the red operation, also a part of the name
+        :param red_op_access: access of the red operation, not used here
+        :return: list with the new operation
+        """
         planner = (await self.get_service('data_svc').locate('planners', match=dict(name='atomic')))[0]
         adversary_id = self.get_config(prop='adversary', name='gameboard')
         adversary = (await self.data_svc.locate('adversaries', match=dict(adversary_id=adversary_id)))[0]
@@ -139,6 +155,11 @@ class GameboardService(BaseService):
         self.file_svc.write_result_file(str(link.id), self.encode_string(str(link_pid)))
 
     def _create_and_setup_verification_link(self, ability, link_pid):
+        """Return a finished step that stands for a detection.
+
+        :param ability: ability for this kind of detection
+        :param link_pid: process ID of the detected red step; it becomes the fact and the pin of the new step
+        """
         link = Link(command=None, paw=self.DETECTION_PAW, ability=ability, executor=next(ability.executors))
         fact = Fact(trait='host.process.id', value=link_pid)
         link.used.append(fact)

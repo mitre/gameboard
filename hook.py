@@ -12,6 +12,7 @@ live = ('on', 'off', 'reload')
 
 
 async def enable(services):
+    """Read the settings of the plugin, start its service and add its routes. services holds the services of Caldera by name."""
     BaseWorld.apply_config('gameboard', BaseWorld.strip_yml('plugins/gameboard/conf/gameboard.yml')[0])
     gameboard_svc = GameboardService(services)
     gameboard_api = GameboardApi(services)
@@ -24,6 +25,10 @@ async def enable(services):
 
 
 async def expansion(services):
+    """Finish what needs the loaded data: hide the abilities and the adversary that only the plugin uses, and give every saved detection a text as its ID.
+
+    :param services: services of Caldera by name
+    """
     data_svc = services.get('data_svc')
     await _apply_hidden_access_to_loaded_files(data_svc)
     await services.get('gameboard_svc').give_detections_a_text_as_id()

@@ -16,6 +16,8 @@ from app.service.auth_svc import for_all_public_methods, check_authorization
 
 @for_all_public_methods(check_authorization)
 class GameboardApi(BaseService):
+    """The routes of the Gameboard page: the steps of a red and a blue operation side by side, with points for both teams. The decorator checks the login."""
+
     RED_TEAM = 'red'
     BLUE_TEAM = 'blue'
     PID_FACT = 'host.process.id'
@@ -40,6 +42,11 @@ class GameboardApi(BaseService):
         self.gameboard_svc = services.get('gameboard_svc')
 
     async def get_ops(self, request):
+        """Answer with what the page offers to choose from: the operations of both teams, the hosts of the red agents, and the techniques by tactic.
+
+        :param request: the request, nothing in it is used
+        :return: JSON with red_ops, blue_ops, hosts and tactics
+        """
         red_ops = [red.display for red in await self.data_svc.locate('operations', dict(access=self.Access.RED))]
         blue_ops = [blue.display for blue in await self.data_svc.locate('operations', dict(access=self.Access.BLUE))]
         agents = await self.data_svc.locate('agents', match=dict(access=BaseService.Access.RED))
@@ -50,6 +57,11 @@ class GameboardApi(BaseService):
         return web.json_response(dict(red_ops=red_ops, blue_ops=blue_ops, hosts=hosts, tactics=tactics))
 
     async def get_pieces(self, request):
+        """Answer with the steps of two operations, matched by the process that they belong to, and the points.
+
+        :param request: its JSON has the IDs of the operations as red and blue; each can be missing
+        :return: JSON with the team of the caller as access, the state of both operations, the exchanges and the points of red and blue
+        """
         data = await request.json()
         red_op = await self.data_svc.locate('operations', dict(id=data.get(self.RED_TEAM)))
         blue_op = await self.data_svc.locate('operations', dict(id=data.get(self.BLUE_TEAM)))
@@ -64,6 +76,11 @@ class GameboardApi(BaseService):
         return web.json_response(response)
 
     async def update_pin(self, request):
+        """Set the process that a step of the blue team belongs to.
+
+        :param request: its JSON has link_id and updated_pin, a process ID; with is_child_pid the host too, and the parent of that process is used
+        :return: JSON with a message, and with the steps to choose from if several parents match; status 404 without such a step, 400 without a number
+        """
         data = await request.json()
         link = await self.app_svc.find_link(str(data.get('link_id')))
         if not link:
@@ -95,6 +112,11 @@ class GameboardApi(BaseService):
                                           multiple_links=False))
 
     async def verify_detection(self, request):
+        """Check a detection that a user reports, and add it to a blue operation if a red step matches it.
+
+        :param request: its JSON has host, technique, verify (pid or guid), info (the value to check) and, if there is one, blueOpId
+        :return: JSON with the ID of the step as verified, both operations and a message; status 404 if there is no operation with this blueOpId
+        """
         data = await request.json()
         host = data.get('host')
         technique_id = data.get('technique')
@@ -113,6 +135,11 @@ class GameboardApi(BaseService):
         return web.json_response(dict(verified=verified, red_operation=red_op, blue_operation=blue_op, message=msg))
 
     async def analytic(self, request):
+        """Start a blue operation with a query of the user for Elasticsearch.
+
+        :param request: its JSON has the name and the query, both as text
+        :return: JSON text success, or an error with status 400 if one of them is missing, and 500 if the operation cannot be created
+        """
         data = await request.json()
         if not all(data.get(field) and isinstance(data[field], str) for field in ('name', 'query')):
             return web.json_response(dict(error='It needs a name and a query, both as text.'), status=400)
@@ -124,6 +151,12 @@ class GameboardApi(BaseService):
         return web.json_response('success')
 
     async def _get_exchanges(self, red_ops, blue_ops):
+        """Match the finished steps of both teams by the ID of their process.
+
+        :param red_ops: list with the red operation, or empty
+        :param blue_ops: list with the blue operation, or empty; the pins of its steps are set first
+        :return: dictionary of process ID and the steps, as lists under red and blue
+        """
         exchanges = dict()
         await self._set_pins(blue_ops)
         exchanges = self._add_links_to_exchanges(exchanges, self._get_sorted_links(blue_ops), team=self.BLUE_TEAM)
@@ -131,6 +164,10 @@ class GameboardApi(BaseService):
         return exchanges
 
     async def _set_pins(self, blue_ops):
+        """Set the pin of each step of the blue operation to the process that its first used fact belongs to. An operation of Auto-Collect stays as it is.
+
+        :param blue_ops: list with the blue operation, or empty
+        """
         if blue_ops and self.AUTOCOLLECT_NAME not in blue_ops[0].name:
             sources = defaultdict(list)
             for relationship in await blue_ops[0].all_relationships():
